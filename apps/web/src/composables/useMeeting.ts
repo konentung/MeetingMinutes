@@ -54,6 +54,9 @@ export function useMeeting() {
     return "麥克風";
   });
 
+  /** 會議還開著，但混音的來源全部中斷 */
+  const audioInterrupted = computed(() => active.value && meetingAudio.interrupted.value);
+
   /** 畫面與下載用的逐字稿：已確認的，加上還在等伺服器確認的 */
   const allSegments = computed<TranscriptSegment[]>(() => {
     const paragraphId = paragraphs.value.at(-1)?.id ?? "";
@@ -254,7 +257,7 @@ export function useMeeting() {
     lastSummarizedAt, lastUsage, errorMessage, connectionNotice, changedIds, hasUnsummarized,
     connected: socket.connected, listening: speech.listening, interim: speech.interim,
     speechSupported: speech.supported, speechError: speech.errorMessage,
-    starting, audioSourceLabel, computerAudioSupported: meetingAudio.supported, audioWarning: meetingAudio.warning,
+    starting, audioSourceLabel, audioInterrupted, computerAudioSupported: meetingAudio.supported, audioWarning: meetingAudio.warning,
     startMeeting, endMeeting, summarize, downloadTranscript,
   };
 }

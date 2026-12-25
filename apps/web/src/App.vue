@@ -39,6 +39,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         :listening="meeting.listening.value"
         :starting="meeting.starting.value"
         :audio-source-label="meeting.audioSourceLabel.value"
+        :audio-interrupted="meeting.audioInterrupted.value"
         :computer-audio-supported="meeting.computerAudioSupported"
         :status="meeting.status.value"
         :can-summarize="meeting.hasUnsummarized.value"

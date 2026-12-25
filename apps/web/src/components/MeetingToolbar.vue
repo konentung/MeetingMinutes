@@ -8,6 +8,7 @@ const props = defineProps<{
   listening: boolean;
   starting: boolean;
   audioSourceLabel: string;
+  audioInterrupted: boolean;
   computerAudioSupported: boolean;
   status: SummaryStatus;
   canSummarize: boolean;
@@ -40,7 +41,12 @@ function summarizeLabel(): string {
     <div class="d-flex flex-wrap align-items-center column-gap-3 row-gap-1">
       <h1 class="h5 fw-semibold mb-0">會議重點整理</h1>
 
+      <span v-if="audioInterrupted" class="d-inline-flex align-items-center gap-2 small badge text-bg-warning py-2" title="收音已中斷">
+        <span class="status-dot" aria-hidden="true"></span>
+        收音已中斷
+      </span>
       <span
+        v-else
         class="d-inline-flex align-items-center gap-2 small"
         :class="listening ? 'status-live rounded-pill px-3 py-1 text-primary fw-semibold' : 'text-secondary'"
         :title="listening ? `${audioSourceLabel}收音中` : '麥克風未收音'"

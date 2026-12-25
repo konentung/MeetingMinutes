@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 
 export interface MeetingAudio {
   /** 麥克風與電腦聲音混合後的音軌 */
@@ -22,6 +22,19 @@ const DISPLAY_OPTIONS: DisplayMediaStreamOptions = {
   systemAudio: "include",
   selfBrowserSurface: "exclude",
 };
+
+/** SpeechRecognition.start(audioTrack) 從 Chrome／Edge 135 開始支援（MDN browser-compat-data） */
+const MIN_CHROMIUM_AUDIO_TRACK_VERSION = 135;
+
+/**
+ * 語音辨識能不能收指定的音軌。不支援的瀏覽器會忽略參數、默默只收麥克風，
+ * 沒有錯誤可攔，無法用特徵偵測，只能看 Chromium 版本；判斷不出來視為不支援。
+ */
+function supportsRecognitionTrack(): boolean {
+  const brandVersion = navigator.userAgentData?.brands.find((b) => b.brand === "Chromium")?.version;
+  const version = brandVersion ?? /Chrome\/(\d+)/.exec(navigator.userAgent)?.[1];
+  return Number(version) >= MIN_CHROMIUM_AUDIO_TRACK_VERSION;
+}
 
 function isDenied(error: unknown): boolean {
   return error instanceof DOMException && error.name === "NotAllowedError";
@@ -52,10 +65,14 @@ function captureMicrophone(): Promise<MediaStream> {
  * 混音只接到 MediaStreamDestination，不接喇叭、不錄音。
  */
 export function useMeetingAudio() {
-  const supported = typeof navigator.mediaDevices?.getDisplayMedia === "function";
+  const supported = typeof navigator.mediaDevices?.getDisplayMedia === "function" && supportsRecognitionTrack();
+  /** 目前是否持有混音的音訊 */
+  const mixing = ref(false);
   const microphoneOn = ref(false);
   const computerOn = ref(false);
   const warning = ref<string | null>(null);
+  /** 混音的來源全部中斷；沒有混音時一律為 false */
+  const interrupted = computed(() => mixing.value && !microphoneOn.value && !computerOn.value);
 
   /** 只有目前這一次取得的音訊可以改畫面狀態 */
   let current: MeetingAudio | null = null;
@@ -106,6 +123,7 @@ export function useMeetingAudio() {
           track.stop();
           if (current !== session) return;
           current = null;
+          mixing.value = false;
           microphoneOn.value = false;
           computerOn.value = false;
           warning.value = null;
@@ -131,6 +149,7 @@ export function useMeetingAudio() {
       });
 
       current = session;
+      mixing.value = true;
       microphoneOn.value = true;
       computerOn.value = true;
       warning.value = null;
@@ -147,5 +166,5 @@ export function useMeetingAudio() {
     current?.release();
   });
 
-  return { supported, microphoneOn, computerOn, warning, acquire };
+  return { supported, microphoneOn, computerOn, interrupted, warning, acquire };
 }
