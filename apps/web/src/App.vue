@@ -32,11 +32,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 <template>
   <div class="app-shell">
-    <header class="app-header border-bottom px-3 px-lg-4 py-2">
+    <header class="app-header bg-white border-bottom px-3 px-lg-4 py-2">
       <MeetingToolbar
         :active="meeting.active.value"
         :connected="meeting.connected.value"
         :listening="meeting.listening.value"
+        :starting="meeting.starting.value"
+        :audio-source-label="meeting.audioSourceLabel.value"
+        :audio-interrupted="meeting.audioInterrupted.value"
+        :computer-audio-supported="meeting.computerAudioSupported"
         :status="meeting.status.value"
         :can-summarize="meeting.hasUnsummarized.value"
         :minutes-since="meeting.active.value ? reminder.minutesSince.value : null"
@@ -52,22 +56,24 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
     <SettingsPanel v-model:reminder-minutes="reminderMinutes" v-model:glossary="glossary" />
 
     <div>
-      <div v-if="!meeting.speechSupported" class="alert alert-warning rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">此瀏覽器不支援語音辨識，請改用 Chrome。</div>
-      <div v-if="meeting.speechError.value" class="alert alert-danger rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">{{ meeting.speechError.value }}</div>
-      <div v-if="meeting.connectionNotice.value" class="alert alert-warning rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">{{ meeting.connectionNotice.value }}</div>
-      <div v-if="meeting.errorMessage.value" class="alert alert-danger rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">{{ meeting.errorMessage.value }}</div>
-      <div v-if="meeting.statusMessage.value" class="alert alert-info rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">{{ meeting.statusMessage.value }}</div>
+      <div v-if="!meeting.speechSupported" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">此瀏覽器不支援語音辨識，請改用 Chrome。</div>
+      <div v-if="meeting.speechError.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.speechError.value }}</div>
+      <div v-if="meeting.audioWarning.value" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.audioWarning.value }}</div>
+      <div v-if="meeting.connectionNotice.value" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.connectionNotice.value }}</div>
+      <div v-if="meeting.errorMessage.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.errorMessage.value }}</div>
+      <div v-if="meeting.statusMessage.value" class="alert alert-info rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.statusMessage.value }}</div>
     </div>
 
-    <main class="app-main">
+    <main class="app-main gap-3 p-3 p-lg-4">
       <TranscriptPanel
-        class="transcript-pane p-3 p-lg-4"
+        class="app-panel bg-white border rounded-3 p-3 p-lg-4"
+        :active="meeting.active.value"
         :paragraphs="meeting.paragraphs.value"
         :segments="meeting.segments.value"
         :interim="meeting.interim.value"
       />
       <SummaryPanel
-        class="summary-pane p-3 p-lg-4"
+        class="app-panel bg-white border rounded-3 p-3 p-lg-4"
         :summary="meeting.summary.value"
         :version="meeting.version.value"
         :last-summarized-at="meeting.lastSummarizedAt.value"

@@ -34,7 +34,8 @@ interface SpeechRecognition extends EventTarget {
   continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
-  start(): void;
+  /** 不帶參數時收預設麥克風 */
+  start(audioTrack?: MediaStreamTrack): void;
   stop(): void;
   abort(): void;
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
@@ -48,4 +49,24 @@ type SpeechRecognitionCtor = new () => SpeechRecognition;
 interface Window {
   SpeechRecognition?: SpeechRecognitionCtor;
   webkitSpeechRecognition?: SpeechRecognitionCtor;
+}
+
+/** User-Agent Client Hints，只有 Chromium 系瀏覽器提供，TypeScript 內建 DOM lib 尚未收錄 */
+interface NavigatorUABrandVersion {
+  readonly brand: string;
+  readonly version: string;
+}
+
+interface Navigator {
+  readonly userAgentData?: { readonly brands: readonly NavigatorUABrandVersion[] };
+}
+
+/** 螢幕分享的選項，TypeScript 內建 DOM lib 尚未收錄 */
+interface DisplayMediaStreamOptions {
+  systemAudio?: "include" | "exclude";
+  selfBrowserSurface?: "include" | "exclude";
+}
+
+interface MediaTrackConstraintSet {
+  suppressLocalAudioPlayback?: ConstrainBoolean;
 }

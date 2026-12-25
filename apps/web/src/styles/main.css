@@ -4,7 +4,6 @@
   --app-accent: #1f4d3a;
   --app-accent-dark: #163a2b;
   --app-accent-soft: #edf3ef;
-  --app-surface: #ffffff;
   --app-canvas: #f7f8f7;
 
   --bs-primary: var(--app-accent);
@@ -12,12 +11,31 @@
   --bs-secondary-rgb: 95, 107, 101;
   --bs-body-bg: var(--app-canvas);
   --bs-body-color: #24302a;
+  --bs-body-color-rgb: 36, 48, 42;
   --bs-body-line-height: 1.7;
   --bs-border-color: #e1e6e3;
+  --bs-border-radius: 0.5rem;
+  --bs-border-radius-lg: 0.75rem;
   --bs-font-sans-serif: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
 }
 
-/* 按鈕 */
+/* 以百分比放大根字級，保留瀏覽器的字級設定 */
+html {
+  font-size: 112.5%;
+}
+
+/* 按鈕與輸入框的最小點擊高度 */
+.btn,
+input.form-control {
+  min-height: 2.75rem;
+}
+
+.btn:focus-visible,
+.form-control:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
 .btn-primary {
   --bs-btn-bg: var(--app-accent);
   --bs-btn-border-color: var(--app-accent);
@@ -59,6 +77,10 @@
 }
 
 /* 表單與提示 */
+.badge {
+  --bs-badge-font-size: 0.875rem;
+}
+
 .form-control:focus {
   border-color: var(--app-accent);
   box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.15);
@@ -75,19 +97,22 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--app-surface);
 }
 
 .app-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.transcript-pane {
-  border-bottom: 1px solid var(--bs-border-color);
+.app-panel {
+  overflow-wrap: anywhere;
 }
 
-.summary-pane {
-  background: var(--app-surface);
+/* 手機寬度按鈕會換行，頂部列不固定，避免佔掉太多高度 */
+@media (max-width: 575.98px) {
+  .app-header {
+    position: static;
+  }
 }
 
 @media (min-width: 992px) {
@@ -104,29 +129,45 @@
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .transcript-pane,
-  .summary-pane {
+  .app-panel {
     overflow-y: auto;
-  }
-
-  .transcript-pane {
-    border-right: 1px solid var(--bs-border-color);
-    border-bottom: 0;
   }
 }
 
-/* 連線狀態：實心為開啟，空心為關閉，不只靠顏色區分 */
+/* 連線與收音狀態：實心為開啟，空心為關閉，不只靠顏色區分 */
 .status-dot {
   display: inline-block;
   width: 0.5rem;
   height: 0.5rem;
-  border: 1px solid rgb(var(--bs-secondary-rgb));
+  border: 1px solid currentColor;
   border-radius: 50%;
 }
 
 .status-dot.is-on {
-  border-color: var(--app-accent);
-  background: var(--app-accent);
+  background: currentColor;
+}
+
+.status-live {
+  background: var(--app-accent-soft);
+}
+
+.status-dot.is-breathing {
+  animation: breathing 2.4s ease-in-out infinite;
+}
+
+@keyframes breathing {
+  50% {
+    opacity: 0.3;
+    transform: scale(0.75);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 停下的圓環仍有缺口，搭配按鈕文字表示處理中 */
+  .status-dot.is-breathing,
+  .spinner-border {
+    animation: none;
+  }
 }
 
 /* 逐字稿 */
@@ -134,8 +175,13 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 1rem;
-  row-gap: 0.375rem;
+  row-gap: 0.5rem;
   align-items: baseline;
+}
+
+/* 固定時間欄寬度，讓各段落對齊（可容納 120:05） */
+.transcript-time {
+  min-width: 6ch;
 }
 
 .transcript-group + .transcript-group {
@@ -144,16 +190,32 @@
   border-top: 1px solid var(--bs-border-color);
 }
 
+.tag-done {
+  background: var(--app-accent-soft);
+}
+
+.interim {
+  border-left: 2px dashed var(--bs-border-color);
+}
+
 /* 摘要 */
 .section-title {
   margin-bottom: 0.75rem;
   color: var(--app-accent);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
 }
 
+.summary-meta {
+  font-size: 0.875rem;
+}
+
+.summary-context {
+  max-width: 38em;
+}
+
 .summary-section + .summary-section {
-  margin-top: 1.5rem;
+  margin-top: 2rem;
   padding-top: 1.5rem;
   border-top: 1px solid var(--bs-border-color);
 }
@@ -162,9 +224,16 @@
   margin-left: -0.75rem;
   padding: 0.375rem 0.75rem;
   border-left: 3px solid transparent;
+  transition: background-color 0.6s ease, border-color 0.6s ease;
 }
 
 .summary-item.is-changed {
   border-left-color: var(--app-accent);
   background: var(--app-accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary-item {
+    transition: none;
+  }
 }

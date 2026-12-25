@@ -73,6 +73,6 @@ handoff/         規劃與交接文件
 
 ## 隱私
 
-- 語音辨識：Chrome 的 Web Speech API 預設會把音訊送到 Google 伺服器，與選哪個模型無關。
+- 語音辨識：Chrome 的 Web Speech API 預設會把音訊送到 Google 伺服器，與選哪個模型無關。勾選「同時收電腦聲音」時，電腦播放的聲音（含會議對方與影片）也會送到 Google。
 - 摘要：用雲端模型時，逐字稿文字會送到該廠商的 API；用 `ollama` 時只在本機處理。
 - API key 只存在 `apps/server` 讀取的 `.env`。
