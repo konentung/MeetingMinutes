@@ -5,8 +5,8 @@ const glossary = defineModel<string>("glossary", { required: true });
 
 <template>
   <div id="settings-collapse" class="collapse">
-    <div class="border-bottom px-3 px-lg-4 py-3">
-      <div class="row g-3">
+    <div class="px-3 px-lg-4 pt-3">
+      <div class="row g-3 bg-white border rounded-3 m-0 px-2 pt-0 pb-3">
         <div class="col-12 col-md-4">
           <label for="reminder-minutes" class="form-label small">幾分鐘沒整理就提醒</label>
           <input id="reminder-minutes" v-model.number="reminderMinutes" type="number" class="form-control" min="1" max="120" />
