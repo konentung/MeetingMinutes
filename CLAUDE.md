@@ -103,4 +103,4 @@ OLLAMA_MODEL=gemma4:12b-it-q4_K_M
 
 ## 已知問題
 
-列在 `tasks.json`，進度用 `node scripts/harness/state.mjs show` 查。做法還沒決定的列在 `docs/spec.md`。
+列在 `tasks.json`，進度用 `node scripts/harness/state.mjs show` 查。產品行為的決定寫在 `docs/spec.md`。
