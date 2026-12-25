@@ -41,7 +41,7 @@ function timeLabel(iso: string | null): string {
           <li v-for="t in summary.topics" :key="t.id" class="summary-item" :class="{ 'is-changed': changedIds.has(t.id) }">
             <div class="d-flex justify-content-between align-items-baseline gap-3">
               <span class="fw-semibold">{{ t.title }}</span>
-              <small class="text-secondary font-monospace">{{ formatClock(t.startSec) }}</small>
+              <small class="text-secondary font-monospace text-nowrap flex-shrink-0">{{ formatClock(t.startSec) }}</small>
             </div>
             <div>{{ t.summary }}</div>
           </li>
@@ -55,7 +55,7 @@ function timeLabel(iso: string | null): string {
           <li v-for="d in summary.decisions" :key="d.id" class="summary-item" :class="{ 'is-changed': changedIds.has(d.id) }">
             <div class="d-flex justify-content-between align-items-baseline gap-3">
               <span :class="{ 'text-decoration-line-through text-secondary': d.status === 'superseded' }">{{ d.text }}</span>
-              <small class="text-secondary font-monospace">{{ formatClock(d.atSecond) }}</small>
+              <small class="text-secondary font-monospace text-nowrap flex-shrink-0">{{ formatClock(d.atSecond) }}</small>
             </div>
             <div v-if="d.note" class="small text-secondary">{{ d.note }}</div>
           </li>

@@ -4,7 +4,6 @@
   --app-accent: #1f4d3a;
   --app-accent-dark: #163a2b;
   --app-accent-soft: #edf3ef;
-  --app-surface: #ffffff;
   --app-canvas: #f7f8f7;
 
   --bs-primary: var(--app-accent);
@@ -77,6 +76,10 @@ input.form-control {
 }
 
 /* 表單與提示 */
+.badge {
+  --bs-badge-font-size: 0.875rem;
+}
+
 .form-control:focus {
   border-color: var(--app-accent);
   box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.15);
@@ -194,7 +197,7 @@ input.form-control {
 }
 
 .summary-meta {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 
 .summary-context {
