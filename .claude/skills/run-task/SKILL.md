@@ -16,7 +16,7 @@ disable-model-invocation: true
 1. 執行 `git fetch origin`，並確認主要工作目錄在 `main`、沒有未提交的修改，再執行 `git pull --ff-only origin main`。不符合就停下來告訴使用者。
 2. 執行 `state show`。對 `READY_FOR_HUMAN` 或 `NEEDS_HUMAN` 且有 PR 的任務，用 GitHub MCP 查詢；已合併的執行 `state to <id> DONE --pr <編號>`。
 3. 用一兩句告訴使用者要做哪個任務、會改哪裡。
-4. 執行 `state to <id> IN_PROGRESS`。
+4. 執行 `state to <id> IN_PROGRESS`。重新開工要加 `--reason "<使用者的指示>"`；上次中斷在其他狀態的任務，先執行 `state to <id> NEEDS_HUMAN --reason "執行中斷"`，問過使用者再重新開工。
 5. 執行 `git worktree add .claude/worktrees/<id> -b <branch> origin/main`，再到該目錄執行 `pnpm install --frozen-lockfile`。重新開工時沿用原本的 worktree 與分支。
 
 ## 2. 實作與驗證
@@ -28,7 +28,7 @@ disable-model-invocation: true
 ## 3. 審查
 
 1. 執行 `state to <id> REVIEWING`。
-2. 在 worktree 執行 `git diff origin/main...HEAD`，輸出到主要工作目錄的 `.harness/review/<id>-<輪數>.diff`。
+2. 在主要工作目錄執行 `mkdir -p .harness/review`，再到 worktree 執行 `git diff origin/main...HEAD`，輸出到主要工作目錄的 `.harness/review/<id>-<輪數>.diff`。
 3. 第一輪對任務分支與 `origin/main` 的差異跑 `/code-review medium`，並派 `reviewer`；之後只派 `reviewer`，附上前一輪的問題。
 4. 合併結果並依規則分級，去掉重複與沒有依據的項目。
 5. 還有 P0/P1 時：

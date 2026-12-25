@@ -80,7 +80,7 @@ TODO → IN_PROGRESS → VERIFYING → REVIEWING → PR_OPEN → READY_FOR_HUMAN
 - force push、直接 commit 或 push 到 `main`。
 - 用 GitHub MCP 合併 PR、直接寫入遠端檔案、刪除 repo。
 - 讀取 `.env`，或把 `.env`、`data/` 加入版控。
-- `ollama pull`。
+- `ollama pull` 與 `ollama run`，兩者都會下載模型。
 
 hook 只認常見寫法，不是資安邊界，`main` 仍需開啟 GitHub 的 branch protection。以下沒有程式把關，但同樣禁止：
 

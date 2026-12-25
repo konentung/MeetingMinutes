@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findViolation } from "../../.claude/hooks/guard-bash.mjs";
 
-/** 假的 git：/repo 在 main，其他目錄在任務分支 */
+/** 假的 git：/repo 在 main，其他目錄在任務分支；含變數的路徑查不到 */
 function fakeGit(staged = "") {
-  return (cwd, args) => (args[0] === "branch" ? (cwd === "/repo" ? "main" : "feat/x") : staged);
+  return (cwd, args) => (cwd.includes("$") ? null : args[0] === "branch" ? (cwd === "/repo" ? "main" : "feat/x") : staged);
 }
 const check = (command, cwd = "/work", staged = "") => findViolation(command, cwd, fakeGit(staged));
 
@@ -29,6 +29,18 @@ const BLOCKED = [
   ["bash -c 'git push -f'"],
   ["FOO=1 sudo git push -f"],
   ["bash <<'X'\ngit push -f\nX"],
+  ["cat <<X | bash\ngit push -f\nX"],
+  ["git push -u origin 2>&1 | tail -5", "/repo"],
+  ["git push origin > push.log", "/repo"],
+  ["git push &> push.log", "/repo"],
+  ["# it's ready\ngit push --force"],
+  ["git push # publish", "/repo"],
+  ["(cd /work && ls); git commit -m x", "/repo"],
+  ['cd "$WT" && git commit -m x', "/repo"],
+  ["if true; then git push -f; fi"],
+  ["for r in a b; do git push $r main; done"],
+  ["sudo -E git push -f"],
+  ["ollama run qwen3.5"],
 ];
 const ALLOWED = [
   ["git push -u origin feat/x"],
@@ -40,6 +52,11 @@ const ALLOWED = [
   ["git fetch origin main", "/repo"],
   ["ollama list"],
   ["cat > a.md <<'X'\ngit push --force\nX"],
+  ["cat > run.sh <<'X'\ngit push --force\nX"],
+  ["git push origin feat/x # not main"],
+  ["git push -u origin feat/x 2>&1 | tail -5", "/repo"],
+  ["(cd /work && git commit -m x)", "/repo"],
+  ["git commit -m 'fix: issue #3'"],
 ];
 
 for (const [command, cwd] of BLOCKED) {
