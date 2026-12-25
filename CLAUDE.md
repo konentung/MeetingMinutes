@@ -14,11 +14,19 @@
 ```bash
 pnpm install
 pnpm dev          # 後端 :3001 + 前端 :5173，用 Chrome 開
-pnpm typecheck    # 改完必跑
-pnpm build        # 前端打包
+pnpm verify       # 改完必跑：typecheck、test、build，CI 也跑這個
 ```
 
-目前沒有自動化測試。畫面與摘要品質由使用者驗收。
+`pnpm test` 目前只測 Harness 腳本，產品程式還沒有自動化測試。畫面與摘要品質由使用者驗收。
+
+## 修改流程（Harness）
+
+完整規則見 `docs/HARNESS_RULES.md`。使用者輸入 `/run-task [task-id]` 會執行 `tasks.json` 的一個任務。
+
+- **一個項目一個分支、一個 PR**，不直接改 `main`；臨時修改也一樣。
+- 開 PR 前先跑 `pnpm verify` 與 code review，P0/P1 全部修完才開。
+- 在本專案的任務分支可以自動 commit、push、開 PR，審查出的 P0/P1 可以直接修，不必逐次詢問；這幾點優先於全域規範。
+- 合併只由使用者做。
 
 ## 架構
 
@@ -29,6 +37,7 @@ pnpm build        # 前端打包
 | `apps/server/src/services/providers/` | 各家 LLM，都實作 `SummaryProvider` |
 | `apps/server/src/prompts/summary.ts` | system prompt 與每次變動的指令 |
 | `packages/shared` | 共用的 `SummarySchema`（zod）與 WebSocket 訊息型別 |
+| `scripts/harness`、`.claude/` | Harness 的狀態機、指令防護、Agent 與流程 |
 | `data/meetings` | 每場會議一個 JSON，不進版控 |
 | `handoff/` | 2026-10-27 的規劃紀錄，部分內容已過時，以程式為準 |
 
@@ -92,14 +101,6 @@ OLLAMA_MODEL=gemma4:12b-it-q4_K_M
 - 用 `ollama` 時，逐字稿不會送到雲端模型；用其他廠商則會送出逐字稿文字。
 - 語音辨識是另一回事：Chrome 的 Web Speech API 預設會把**音訊送到 Google 伺服器**，與選哪個模型無關。
 
-## 已知問題（尚未修）
+## 已知問題
 
-1. 會議中重新整理或關閉分頁，就接不回原本的會議；已送到後端的逐字稿仍在 `data/meetings`。
-2. 開始新會議後，就不能再整理上一場會議。
-3. 後端對所有網路介面開放，也不檢查 Origin。
-4. 整理失敗的段落一直顯示「整理中」。
-5. WebSocket 訊息沒有用 zod 驗證。
-6. 改 `PORT` 後前端連不上，`apps/web/vite.config.ts` 寫死 3001。
-7. `@anthropic-ai/sdk` 版本寫 `latest`，應固定版本。
-
-修好就從這份清單移除。
+列在 `tasks.json`，進度用 `node scripts/harness/state.mjs show` 查。做法還沒決定的列在 `docs/spec.md`。
