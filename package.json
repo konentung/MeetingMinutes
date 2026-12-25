@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "typecheck": "pnpm -r typecheck",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "test": "node --test \"scripts/**/*.test.mjs\"",
+    "verify": "pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

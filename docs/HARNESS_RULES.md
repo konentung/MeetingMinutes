@@ -1,0 +1,99 @@
+# Harness 運作規則
+
+讓 Claude 依固定流程完成任務：實作、驗證、審查、開 PR，最後由使用者驗收並合併。
+執行步驟見 `.claude/skills/run-task/SKILL.md`，產品規格見 `docs/spec.md`，任務清單見 `tasks.json`。
+
+## 1. 基本原則
+
+- **一個項目一個分支、一個 PR。** 沒有列在 `tasks.json` 的臨時修改也一樣：開分支、驗證、審查，再開 PR。
+- 開 PR 前一定要先審查，未解的 P0/P1 必須是 0。
+- 合併只能由使用者做。
+- 一次只跑一個任務。
+
+## 2. 角色
+
+| 角色 | 負責 | 不可以 |
+|---|---|---|
+| 使用者 | 確認規格與任務、驗收畫面與摘要品質、合併 PR | |
+| 總管（主對話） | 挑任務、建 worktree、派工、更新狀態、推分支、開 PR | 改產品程式碼 |
+| `implementer` | 完成一個任務與對應測試 | 改任務範圍以外的檔案 |
+| `fixer` | 依失敗 log 或 P0/P1 清單找出原因並修正 | 順手重構、處理 P2 |
+| `reviewer` | 讀 diff，輸出問題清單；工具只有讀取權限 | 改檔 |
+
+## 3. Git
+
+- 遠端：`https://github.com/konentung/MeetingMinutes.git`，主分支 `main`。
+- 每個任務從最新的 `origin/main` 建立分支與 worktree，位置是 `.claude/worktrees/<task-id>`。
+- 分支名 `<type>/<簡短英文-kebab-case>`；commit 與 PR 標題用 Conventional Commits，不加 Claude 署名。
+- 任務分支可以自動 commit 與 push，不必逐次詢問。
+- worktree 不複製 `.env`。後端連接埠預設是 3001，同時只能有一個 worktree 啟動 App。
+- PR 用 GitHub MCP 開，其他 Git 操作用 `git`，不用 `gh`。
+
+## 4. 任務狀態
+
+```text
+TODO → IN_PROGRESS → VERIFYING → REVIEWING → PR_OPEN → READY_FOR_HUMAN → DONE
+                      ↑    ↓        ↓           ↓
+                      │ RETRYING  REVIEW_FIXING  CI_FIXING
+                      └────┴────────┴───────────┘
+任何階段超過上限或無法繼續 → NEEDS_HUMAN
+```
+
+狀態一律用 `node scripts/harness/state.mjs` 更新，不可手動改 `.harness/state.json`。跳步或超過上限時程式會拒絕。
+
+| 上限 | 次數 | 超過時 |
+|---|---|---|
+| 本機驗證重試 | 3 | 停止，回報錯誤 |
+| 審查輪數 | 3 | 開 Draft PR，列出未解問題 |
+| CI 修復 | 2 | PR 改成 Draft，回報錯誤 |
+
+- `DONE` 指 PR 已合併進 `main`。依賴的任務還沒 `DONE`，後面的任務就不能開工。
+- 每次修改後都要從 `VERIFYING` 重新走，包括修 CI；審查後又有新 commit，就不能直接開 PR。
+- 每次進入 `CI_FIXING`，驗證與審查次數重新計算。
+- 狀態檔遺失時，依 GitHub 上已合併的 PR 補記 `DONE`。
+
+## 5. 驗證
+
+- 指令是 `pnpm verify`（typecheck、test、build），CI 跑同一個指令。
+- MCP 讀不到 CI log。CI 失敗時先在本機重現；重現不了就轉 `NEEDS_HUMAN`，不要猜。
+- 測試與 Agent 都不可呼叫真的 LLM，一律用假的 `SummaryProvider`。
+- 畫面、語音辨識與摘要品質由使用者驗收。PR 只列驗收步驟，不可寫成已通過。
+
+## 6. 審查
+
+第一輪跑 `/code-review medium`，並派 `reviewer`；之後各輪只派 `reviewer`，確認前一輪的問題已修好，且修正沒有帶來新問題。
+
+| 等級 | 內容 | 處理 |
+|---|---|---|
+| P0 | 資安漏洞、資料遺失、核心邏輯錯誤、測試作弊、違反 `CLAUDE.md`「不可違反的規則」 | 必修 |
+| P1 | 明顯的 bug、漏掉邊界情況、漏做驗收條件、破壞相容性、越界修改、沒有理由的 `any` 或 `@ts-ignore` | 必修 |
+| P2 | 命名、風格、不影響功能的建議 | 不修，寫進 PR |
+
+- P0/P1 要附 `檔案:行號`、會出什麼問題、如何重現或判斷依據。沒有依據的不算。
+- 不可要求整包改寫架構，除非能證明現況會造成資安、正確性或嚴重效能問題。
+- 總管認為某項 P0/P1 不成立時，要把理由寫進 PR，不可默默略過。
+
+## 7. 禁止事項
+
+由 `.claude/hooks/guard-bash.mjs` 與 `.claude/settings.json` 擋下：
+
+- force push、直接 commit 或 push 到 `main`。
+- 用 GitHub MCP 合併 PR、直接寫入遠端檔案、刪除 repo。
+- 讀取 `.env`，或把 `.env`、`data/` 加入版控。
+- `ollama pull`。
+
+hook 只認常見寫法，不是資安邊界，`main` 仍需開啟 GitHub 的 branch protection。以下沒有程式把關，但同樣禁止：
+
+- 為了讓測試通過而刪除斷言、跳過測試、寫死回傳值。
+- 刪除 `data/` 的會議紀錄。
+- 安裝系統套件。新增 npm 套件要在任務中寫明，否則先問使用者。
+
+## 8. 停下來找使用者
+
+遇到以下情況轉成 `NEEDS_HUMAN` 並寫明原因：超過次數上限、規格不清楚或互相矛盾、需要修改任務範圍以外的檔案、需要做第 7 節禁止的事。
+
+子 Agent 的回合數由 `maxTurns` 限制。要限制費用時，用 `claude -p --max-budget-usd <金額>` 執行。
+
+## 9. PR 內容
+
+使用 `.github/pull_request_template.md`，固定四段：對應任務、驗證與審查紀錄、審查結論、驗收步驟。

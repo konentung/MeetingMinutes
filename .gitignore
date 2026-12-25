@@ -4,3 +4,6 @@ dist/
 data/
 *.log
 .DS_Store
+.harness/
+.claude/worktrees/
+.claude/settings.local.json

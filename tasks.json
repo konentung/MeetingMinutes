@@ -1,0 +1,83 @@
+{
+  "tasks": [
+    {
+      "id": "test-foundation",
+      "title": "建立後端測試，保護整理流程的規則",
+      "branch": "test/meeting-session",
+      "depends_on": [],
+      "scope": ["apps/server/src/**/*.test.ts", "apps/server/package.json", "apps/server/tsconfig.json", "package.json"],
+      "acceptance": [
+        "用 node:test 與現有的 tsx 執行，不新增套件，不呼叫真的 LLM，也不寫入 data/",
+        "只有 requestSummary() 會呼叫 provider；加入逐字稿、重連、結束會議都不會",
+        "整理進行中再按多次，同時只有一個請求，完成後最多再跑一次，並使用最後一次的術語表",
+        "整理失敗後段落仍是未整理，沒有新逐字稿也能重試",
+        "重複的逐字稿 id 只保留一筆",
+        "pnpm verify 會執行 harness 與後端兩邊的測試"
+      ],
+      "human_checks": []
+    },
+    {
+      "id": "pin-anthropic-sdk",
+      "title": "固定 @anthropic-ai/sdk 版本",
+      "branch": "chore/pin-anthropic-sdk",
+      "depends_on": [],
+      "scope": ["apps/server/package.json", "pnpm-lock.yaml"],
+      "acceptance": [
+        "把 latest 改成 lockfile 目前鎖定的版本，不順便升級",
+        "pnpm install --frozen-lockfile 可以成功"
+      ],
+      "human_checks": []
+    },
+    {
+      "id": "failed-summary-status",
+      "title": "整理失敗的段落不再一直顯示「整理中」",
+      "branch": "fix/failed-summary-status",
+      "depends_on": [],
+      "scope": ["apps/web/src/components/TranscriptPanel.vue", "apps/web/src/App.vue"],
+      "acceptance": [
+        "已封閉但未整理的段落，只有在整理狀態是 running 或 queued 時顯示「整理中」",
+        "其他時候顯示「尚未整理」",
+        "已整理與進行中的顯示不變"
+      ],
+      "human_checks": ["整理失敗後，段落從「整理中」變成「尚未整理」；再按一次成功後變成「已整理」"]
+    },
+    {
+      "id": "configurable-port",
+      "title": "修改 PORT 後前端仍能連上後端",
+      "branch": "fix/configurable-port",
+      "depends_on": [],
+      "scope": ["apps/web/vite.config.ts", "README.md", ".env.example"],
+      "acceptance": [
+        "Vite proxy 使用根目錄 .env 的 PORT，沒有設定時用 3001",
+        "Vite 設定只取 PORT，不可讀出或打包 API key"
+      ],
+      "human_checks": ["把 PORT 改成其他值後重新啟動，前端能正常開始會議"]
+    },
+    {
+      "id": "bind-localhost",
+      "title": "後端只接受本機連線並檢查 Origin",
+      "branch": "fix/bind-localhost",
+      "depends_on": ["test-foundation", "configurable-port"],
+      "scope": ["apps/server/src/**", "apps/web/vite.config.ts", "README.md"],
+      "acceptance": [
+        "後端只監聽 127.0.0.1，Vite proxy 也連到同一個位址",
+        "WebSocket 只接受本機前端的 Origin（localhost 與 127.0.0.1），其他來源或沒有 Origin 都拒絕",
+        "有測試涵蓋接受與拒絕的情況"
+      ],
+      "human_checks": ["用 Chrome 開啟 App，能正常開始會議與整理"]
+    },
+    {
+      "id": "validate-ws-messages",
+      "title": "用 zod 驗證前端送來的 WebSocket 訊息",
+      "branch": "fix/validate-ws-messages",
+      "depends_on": ["test-foundation"],
+      "scope": ["packages/shared/src/index.ts", "apps/server/src/**"],
+      "acceptance": [
+        "ClientMessage 的型別由 zod schema 推導，不另外維護一份",
+        "格式不符時回傳 error 訊息，不改變會議狀態，也不中斷連線",
+        "有測試涵蓋每種訊息的正確格式、缺欄位與型別錯誤"
+      ],
+      "human_checks": ["開始會議、說話、整理、結束會議都正常"]
+    }
+  ]
+}
