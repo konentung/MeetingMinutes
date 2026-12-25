@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import type { SummaryStatus } from "@meeting-minutes/shared";
+import { ref } from "vue";
 
 const props = defineProps<{
   active: boolean;
   connected: boolean;
   listening: boolean;
+  starting: boolean;
+  audioSourceLabel: string;
+  computerAudioSupported: boolean;
   status: SummaryStatus;
   canSummarize: boolean;
   minutesSince: number | null;
@@ -13,11 +17,13 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  start: [];
+  start: [shareComputerAudio: boolean];
   end: [];
   summarize: [];
   download: [];
 }>();
+
+const shareComputerAudio = ref(false);
 
 const isMac = navigator.platform.toUpperCase().includes("MAC");
 const shortcutLabel = isMac ? "⌘ + Enter" : "Ctrl + Enter";
@@ -37,10 +43,10 @@ function summarizeLabel(): string {
       <span
         class="d-inline-flex align-items-center gap-2 small"
         :class="listening ? 'status-live rounded-pill px-3 py-1 text-primary fw-semibold' : 'text-secondary'"
-        :title="listening ? '麥克風收音中' : '麥克風未收音'"
+        :title="listening ? `${audioSourceLabel}收音中` : '麥克風未收音'"
       >
         <span class="status-dot" :class="{ 'is-on': listening, 'is-breathing': active && listening }" aria-hidden="true"></span>
-        {{ listening ? "收音中" : "麥克風未收音" }}
+        {{ listening ? `收音中：${audioSourceLabel}` : "麥克風未收音" }}
       </span>
       <span
         class="d-inline-flex align-items-center gap-2 small"
@@ -70,7 +76,23 @@ function summarizeLabel(): string {
       </button>
       <button type="button" class="btn btn-quiet" :disabled="!hasTranscript" @click="emit('download')">下載逐字稿</button>
 
-      <button v-if="!active" type="button" class="btn btn-outline-primary" :disabled="!connected" @click="emit('start')">
+      <div v-if="computerAudioSupported" class="form-check mb-0">
+        <input
+          id="share-computer-audio"
+          v-model="shareComputerAudio"
+          type="checkbox"
+          class="form-check-input"
+          :disabled="active || starting"
+        />
+        <label class="form-check-label small" for="share-computer-audio">同時收電腦聲音</label>
+      </div>
+      <button
+        v-if="!active"
+        type="button"
+        class="btn btn-outline-primary"
+        :disabled="!connected || starting"
+        @click="emit('start', shareComputerAudio)"
+      >
         開始會議
       </button>
       <button v-else type="button" class="btn btn-outline-danger" @click="emit('end')">結束會議</button>

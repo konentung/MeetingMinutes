@@ -37,6 +37,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         :active="meeting.active.value"
         :connected="meeting.connected.value"
         :listening="meeting.listening.value"
+        :starting="meeting.starting.value"
+        :audio-source-label="meeting.audioSourceLabel.value"
+        :computer-audio-supported="meeting.computerAudioSupported"
         :status="meeting.status.value"
         :can-summarize="meeting.hasUnsummarized.value"
         :minutes-since="meeting.active.value ? reminder.minutesSince.value : null"
@@ -54,6 +57,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
     <div>
       <div v-if="!meeting.speechSupported" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">此瀏覽器不支援語音辨識，請改用 Chrome。</div>
       <div v-if="meeting.speechError.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.speechError.value }}</div>
+      <div v-if="meeting.audioWarning.value" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.audioWarning.value }}</div>
       <div v-if="meeting.connectionNotice.value" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.connectionNotice.value }}</div>
       <div v-if="meeting.errorMessage.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.errorMessage.value }}</div>
       <div v-if="meeting.statusMessage.value" class="alert alert-info rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.statusMessage.value }}</div>

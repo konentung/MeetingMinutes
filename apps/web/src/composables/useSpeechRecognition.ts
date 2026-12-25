@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref } from "vue";
+import type { MeetingAudio } from "./useMeetingAudio";
 
 export interface FinalSegment {
   text: string;
@@ -8,10 +9,14 @@ export interface FinalSegment {
 
 type FinalHandler = (segment: FinalSegment) => void;
 
+/** 停止後等不到 onend 時，最久多久一定釋放音軌 */
+const RELEASE_TIMEOUT_MS = 3000;
+
 /**
  * 包裝瀏覽器 Web Speech API，實作 TranscriptSource 的角色。
  * - 只把 isFinal 的結果交給 onFinal；interim 只用於畫面顯示。
  * - Chrome 靜音一段時間會自動 onend，這裡在 listening 期間會自動重啟。
+ * - 有傳入 MeetingAudio 時辨識它的音軌，停止後負責釋放。
  * - flush() 用 stop/start 強制吐出最後一句 final，給「整理到目前為止」按鈕用。
  */
 export function useSpeechRecognition(onFinal: FinalHandler) {
@@ -24,8 +29,41 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   let meetingStartMs = 0;
   let interimStartMs: number | null = null;
   let flushResolve: (() => void) | null = null;
+  let audio: MeetingAudio | null = null;
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 使用音軌的辨識器已要求停止、還沒 onend */
+  let stoppingWithAudio = false;
 
   const nowSec = (): number => (Date.now() - meetingStartMs) / 1000;
+
+  /** 啟動與自動重啟都走這裡，確保用同一條音軌 */
+  function startRecognition(instance: SpeechRecognition): void {
+    if (audio) instance.start(audio.track);
+    else instance.start();
+  }
+
+  function releaseAudio(): void {
+    clearTimeout(releaseTimer);
+    audio?.release();
+    audio = null;
+  }
+
+  /** 上一場還沒停完就開新會議時，丟掉舊辨識器，避免它的 onend 影響新的音軌 */
+  function discard(): void {
+    stoppingWithAudio = false;
+    if (recognition) {
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      recognition.abort();
+      recognition = null;
+    }
+    interim.value = "";
+    interimStartMs = null;
+    flushResolve?.();
+    flushResolve = null;
+    releaseAudio();
+  }
 
   function create(): SpeechRecognition | null {
     const Ctor = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -71,38 +109,56 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
       if (listening.value) {
         // 自動重啟只為了讓逐字稿不中斷，與送模型無關
         try {
-          instance.start();
+          startRecognition(instance);
         } catch (error) {
           errorMessage.value = `語音辨識重啟失敗：${String(error)}`;
           listening.value = false;
         }
+      }
+      // 走到這裡時最後一句 final 已經交出，可以釋放音軌
+      if (!listening.value) {
+        stoppingWithAudio = false;
+        releaseAudio();
       }
       resolve?.();
     };
     return instance;
   }
 
-  function start(startedAtMs: number): void {
+  function start(startedAtMs: number, meetingAudio: MeetingAudio | null = null): void {
+    if (stoppingWithAudio) discard();
+    releaseAudio();
     if (!supported) {
+      meetingAudio?.release();
       errorMessage.value = "此瀏覽器不支援 Web Speech API，請改用 Chrome。";
       return;
     }
     meetingStartMs = startedAtMs;
     recognition = recognition ?? create();
-    if (!recognition) return;
+    if (!recognition) {
+      meetingAudio?.release();
+      return;
+    }
+    audio = meetingAudio;
     listening.value = true;
     errorMessage.value = null;
     try {
-      recognition.start();
+      startRecognition(recognition);
     } catch (error) {
       errorMessage.value = `無法啟動語音辨識：${String(error)}`;
       listening.value = false;
+      releaseAudio();
     }
   }
 
   function stop(): void {
     listening.value = false;
     recognition?.stop();
+    if (audio) {
+      stoppingWithAudio = true;
+      clearTimeout(releaseTimer);
+      releaseTimer = setTimeout(releaseAudio, RELEASE_TIMEOUT_MS);
+    }
   }
 
   /**
@@ -128,6 +184,7 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   onBeforeUnmount(() => {
     listening.value = false;
     recognition?.abort();
+    releaseAudio();
   });
 
   return { supported, listening, interim, errorMessage, start, stop, flush };

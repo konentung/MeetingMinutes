@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 import type { Paragraph, ServerMessage, Summary, SummaryStatus, TranscriptSegment, UsageRecord } from "@meeting-minutes/shared";
 import { formatClock } from "@meeting-minutes/shared";
+import { AudioCaptureError, useMeetingAudio, type MeetingAudio } from "./useMeetingAudio";
 import { useMeetingSocket } from "./useMeetingSocket";
 import { useSpeechRecognition } from "./useSpeechRecognition";
 
@@ -34,12 +35,23 @@ export function useMeeting() {
   const pending = ref<PendingSegment[]>([]);
   const endPending = ref(false);
   let link: LinkState = "idle";
+  /** 正在等使用者選擇分享內容與麥克風權限 */
+  const starting = ref(false);
 
   const socket = useMeetingSocket(handleMessage, handleOpen);
   const speech = useSpeechRecognition((final) => {
     const segment: PendingSegment = { id: crypto.randomUUID(), ...final };
     pending.value.push(segment);
     if (link === "synced") sendSegment(segment);
+  });
+  const meetingAudio = useMeetingAudio();
+
+  /** 沒有混音時收的是預設麥克風 */
+  const audioSourceLabel = computed(() => {
+    const { microphoneOn, computerOn } = meetingAudio;
+    if (microphoneOn.value && computerOn.value) return "麥克風＋電腦聲音";
+    if (computerOn.value) return "電腦聲音";
+    return "麥克風";
   });
 
   /** 畫面與下載用的逐字稿：已確認的，加上還在等伺服器確認的 */
@@ -157,12 +169,34 @@ export function useMeeting() {
     }, HIGHLIGHT_MS);
   }
 
-  function startMeeting(): void {
+  /** 要收電腦聲音時，先取得音訊成功才開始會議；失敗時保留原本的內容 */
+  async function startMeeting(shareComputerAudio = false): Promise<void> {
+    if (starting.value) return;
     if (link === "syncing") {
       errorMessage.value = "上一場會議還在同步，請稍後再試";
       return;
     }
+    let audio: MeetingAudio | null = null;
+    if (shareComputerAudio) {
+      starting.value = true;
+      errorMessage.value = null;
+      try {
+        audio = await meetingAudio.acquire();
+      } catch (error) {
+        errorMessage.value = error instanceof AudioCaptureError ? error.message : `無法取得音訊：${String(error)}`;
+        return;
+      } finally {
+        starting.value = false;
+      }
+    }
+    // 等待音訊期間連線狀態可能改變
+    if ((link as LinkState) === "syncing") {
+      audio?.release();
+      errorMessage.value = "上一場會議還在同步，請稍後再試";
+      return;
+    }
     if (!socket.send({ type: "meeting.start" })) {
+      audio?.release();
       errorMessage.value = "尚未連上伺服器，請確認後端已啟動";
       return;
     }
@@ -178,7 +212,7 @@ export function useMeeting() {
     summary.value = null;
     version.value = 0;
     lastSummarizedAt.value = null;
-    speech.start(now);
+    speech.start(now, audio);
   }
 
   function endMeeting(): void {
@@ -220,6 +254,7 @@ export function useMeeting() {
     lastSummarizedAt, lastUsage, errorMessage, connectionNotice, changedIds, hasUnsummarized,
     connected: socket.connected, listening: speech.listening, interim: speech.interim,
     speechSupported: speech.supported, speechError: speech.errorMessage,
+    starting, audioSourceLabel, computerAudioSupported: meetingAudio.supported, audioWarning: meetingAudio.warning,
     startMeeting, endMeeting, summarize, downloadTranscript,
   };
 }
