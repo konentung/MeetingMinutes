@@ -3,10 +3,18 @@ import { computed } from "vue";
 import { formatClock, type Paragraph, type TranscriptSegment } from "@meeting-minutes/shared";
 
 const props = defineProps<{
+  active: boolean;
   paragraphs: Paragraph[];
   segments: TranscriptSegment[];
   interim: string;
 }>();
+
+/** 空狀態文字：會議中、已結束（有段落代表開過會）、還沒開始 */
+const emptyState = computed(() => {
+  if (props.active) return { title: "還沒有逐字稿", hint: "等待說話中，內容會出現在這裡。" };
+  if (props.paragraphs.length > 0) return { title: "沒有逐字稿", hint: "這場會議沒有記錄到任何逐字稿。" };
+  return { title: "還沒有逐字稿", hint: "按「開始會議」後，說話內容會出現在這裡。" };
+});
 
 /** 依段落分組；只有「整理到目前為止」才會產生新段落 */
 const grouped = computed(() =>
@@ -42,10 +50,8 @@ const grouped = computed(() =>
     </template>
 
     <div v-if="segments.length === 0 && !interim" class="flex-grow-1 d-flex flex-column justify-content-center text-center py-5">
-      <p class="mb-1">還沒有逐字稿</p>
-      <p class="small text-secondary mb-0">
-        {{ paragraphs.length > 0 ? "等待說話中，內容會出現在這裡。" : "按「開始會議」後，說話內容會出現在這裡。" }}
-      </p>
+      <p class="mb-1">{{ emptyState.title }}</p>
+      <p class="small text-secondary mb-0">{{ emptyState.hint }}</p>
     </div>
 
     <p v-if="interim" class="interim text-secondary mt-3 mb-0 ps-3">

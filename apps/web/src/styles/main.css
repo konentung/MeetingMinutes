@@ -11,6 +11,7 @@
   --bs-secondary-rgb: 95, 107, 101;
   --bs-body-bg: var(--app-canvas);
   --bs-body-color: #24302a;
+  --bs-body-color-rgb: 36, 48, 42;
   --bs-body-line-height: 1.7;
   --bs-border-color: #e1e6e3;
   --bs-border-radius: 0.5rem;
@@ -107,6 +108,13 @@ input.form-control {
   overflow-wrap: anywhere;
 }
 
+/* 手機寬度按鈕會換行，頂部列不固定，避免佔掉太多高度 */
+@media (max-width: 575.98px) {
+  .app-header {
+    position: static;
+  }
+}
+
 @media (min-width: 992px) {
   .app-shell {
     display: flex;
@@ -155,7 +163,9 @@ input.form-control {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status-dot.is-breathing {
+  /* 停下的圓環仍有缺口，搭配按鈕文字表示處理中 */
+  .status-dot.is-breathing,
+  .spinner-border {
     animation: none;
   }
 }

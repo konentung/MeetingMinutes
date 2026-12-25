@@ -62,6 +62,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
     <main class="app-main gap-3 p-3 p-lg-4">
       <TranscriptPanel
         class="app-panel bg-white border rounded-3 p-3 p-lg-4"
+        :active="meeting.active.value"
         :paragraphs="meeting.paragraphs.value"
         :segments="meeting.segments.value"
         :interim="meeting.interim.value"

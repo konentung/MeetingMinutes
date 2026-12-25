@@ -73,7 +73,7 @@ function timeLabel(iso: string | null): string {
                 負責人
                 <span class="ms-1" :class="{ 'text-primary fw-semibold': a.owner && a.status === 'open' }">{{ a.owner ?? "待指派" }}</span>
               </span>
-              <span v-if="a.due">期限 <span class="ms-1 text-body fw-semibold">{{ a.due }}</span></span>
+              <span v-if="a.due">期限 <span class="ms-1" :class="{ 'text-body fw-semibold': a.status === 'open' }">{{ a.due }}</span></span>
             </div>
           </li>
         </ul>
