@@ -33,12 +33,12 @@ const grouped = computed(() =>
     </div>
 
     <template v-for="group in grouped" :key="group.paragraph.id">
-      <section v-if="group.lines.length > 0 || group.paragraph.endSec === null" class="transcript-group">
+      <section v-if="group.lines.length > 0 || (active && group.paragraph.endSec === null)" class="transcript-group">
         <div class="d-flex align-items-center gap-2 mb-2 small text-secondary">
           <span class="fw-semibold">段落 {{ group.paragraph.index + 1 }}</span>
           <span v-if="group.paragraph.summarized" class="badge tag-done text-primary">已整理</span>
           <span v-else-if="group.paragraph.endSec !== null" class="badge border text-secondary">整理中</span>
-          <span v-else class="badge border text-secondary">進行中</span>
+          <span v-else class="badge border text-secondary">{{ active ? "進行中" : "未整理" }}</span>
         </div>
         <div class="transcript-lines">
           <template v-for="line in group.lines" :key="line.id">
