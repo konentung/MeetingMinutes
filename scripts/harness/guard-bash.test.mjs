@@ -3,9 +3,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findViolation } from "../../.claude/hooks/guard-bash.mjs";
 
-/** 假的 git：/repo 在 main，其他目錄在任務分支；含變數的路徑查不到 */
+/** 假的 git：/repo 在 main，其他目錄在任務分支；含變數的路徑查不到；本機只有 main 與 feat/x */
 function fakeGit(staged = "") {
-  return (cwd, args) => (cwd.includes("$") ? null : args[0] === "branch" ? (cwd === "/repo" ? "main" : "feat/x") : staged);
+  return (cwd, args) => {
+    if (cwd.includes("$")) return null;
+    if (args[0] === "branch") return cwd === "/repo" ? "main" : "feat/x";
+    if (args[0] === "show-ref") return ["refs/heads/main", "refs/heads/feat/x"].includes(args[2]) ? "sha" : null;
+    return staged;
+  };
 }
 const check = (command, cwd = "/work", staged = "") => findViolation(command, cwd, fakeGit(staged));
 
@@ -41,6 +46,10 @@ const BLOCKED = [
   ["for r in a b; do git push $r main; done"],
   ["sudo -E git push -f"],
   ["ollama run qwen3.5"],
+  ["git switch main && git commit -m x"],
+  ["git checkout main && git merge feat/x && git push"],
+  ["git checkout README.md && git commit -m x", "/repo"],
+  ["git checkout feat/x -- a.ts && git commit -m x", "/repo"],
 ];
 const ALLOWED = [
   ["git push -u origin feat/x"],
@@ -57,6 +66,10 @@ const ALLOWED = [
   ["git push -u origin feat/x 2>&1 | tail -5", "/repo"],
   ["(cd /work && git commit -m x)", "/repo"],
   ["git commit -m 'fix: issue #3'"],
+  ["git checkout -b chore/x && git commit -m x", "/repo"],
+  ["git switch -c chore/x origin/main && git commit -m x && git push -u origin HEAD", "/repo"],
+  ["git switch feat/x && git commit -m x", "/repo"],
+  ["git checkout main -- a.ts && git commit -m x"],
 ];
 
 for (const [command, cwd] of BLOCKED) {

@@ -123,10 +123,21 @@ function checkPush(args, currentBranch) {
   return names.some((name) => PROTECTED.has(name)) ? "禁止直接推送 main，請推任務分支再開 PR" : null;
 }
 
+/** switch、checkout 會切到的分支；不是切換到已知分支（例如還原檔案）時回傳 null */
+function switchTarget(args, branchExists) {
+  const index = args.findIndex((arg) => /^(-[bBcC]|--create|--force-create|--orphan)$/.test(arg));
+  if (index >= 0) return args[index + 1] ?? null;
+  const positionals = args.filter((arg) => !arg.startsWith("-"));
+  if (args.includes("--") || positionals.length !== 1) return null;
+  return PROTECTED.has(positionals[0]) || branchExists(positionals[0]) ? positionals[0] : null;
+}
+
 /** 回傳擋下的原因；可以執行時回傳 null */
 export function findViolation(command, cwd, git = defaultGit) {
   let dir = cwd;
   const outerDirs = [];
+  // hook 執行時指令還沒跑，所以要記下前面幾段切到的分支
+  const switchedBranches = new Map();
   for (const words of tokenize(stripHeredocs(command))) {
     const [program, ...rest] = unwrap(words);
     const name = path.basename(program ?? "");
@@ -153,7 +164,11 @@ export function findViolation(command, cwd, git = defaultGit) {
     const [subcommand, ...args] = rest;
     // 路徑含變數或不存在時無法判斷，改查原本的目錄，寧可誤擋
     const query = (gitArgs) => git(gitDir, gitArgs) ?? git(cwd, gitArgs) ?? "";
-    const currentBranch = () => query(["branch", "--show-current"]);
+    const currentBranch = () => switchedBranches.get(gitDir) ?? query(["branch", "--show-current"]);
+    if (subcommand === "switch" || subcommand === "checkout") {
+      const target = switchTarget(args, (name) => git(gitDir, ["show-ref", "--verify", `refs/heads/${name}`]) !== null);
+      if (target) switchedBranches.set(gitDir, target);
+    }
     if (subcommand === "push") {
       const reason = checkPush(args, currentBranch);
       if (reason) return reason;
