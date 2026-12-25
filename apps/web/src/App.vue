@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import MeetingToolbar from "./components/MeetingToolbar.vue";
+import SettingsPanel from "./components/SettingsPanel.vue";
+import SummaryPanel from "./components/SummaryPanel.vue";
+import TranscriptPanel from "./components/TranscriptPanel.vue";
+import { useMeeting } from "./composables/useMeeting";
+import { useSummarizeReminder } from "./composables/useSummarizeReminder";
+
+const meeting = useMeeting();
+const reminderMinutes = ref(10);
+const glossary = ref("");
+const reminder = useSummarizeReminder(meeting.lastSummarizedAt, meeting.startedAt, reminderMinutes);
+
+
+function onSummarize(): void {
+  if (!meeting.hasUnsummarized.value || meeting.status.value !== "idle") return;
+  void meeting.summarize(glossary.value);
+}
+
+/** Cmd/Ctrl + Enter = 整理到目前為止 */
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault();
+    onSummarize();
+  }
+}
+
+onMounted(() => window.addEventListener("keydown", onKeydown));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
+</script>
+
+<template>
+  <div class="app-shell">
+    <header class="app-header border-bottom px-3 px-lg-4 py-2">
+      <MeetingToolbar
+        :active="meeting.active.value"
+        :connected="meeting.connected.value"
+        :listening="meeting.listening.value"
+        :status="meeting.status.value"
+        :can-summarize="meeting.hasUnsummarized.value"
+        :minutes-since="meeting.active.value ? reminder.minutesSince.value : null"
+        :overdue="reminder.overdue.value"
+        :has-transcript="meeting.segments.value.length > 0"
+        @start="meeting.startMeeting"
+        @end="meeting.endMeeting"
+        @summarize="onSummarize"
+        @download="meeting.downloadTranscript"
+      />
+    </header>
+
+    <SettingsPanel v-model:reminder-minutes="reminderMinutes" v-model:glossary="glossary" />
+
+    <div>
+      <div v-if="!meeting.speechSupported" class="alert alert-warning rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">此瀏覽器不支援語音辨識，請改用 Chrome。</div>
+      <div v-if="meeting.speechError.value" class="alert alert-danger rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">{{ meeting.speechError.value }}</div>
+      <div v-if="meeting.connectionNotice.value" class="alert alert-warning rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">{{ meeting.connectionNotice.value }}</div>
+      <div v-if="meeting.errorMessage.value" class="alert alert-danger rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">{{ meeting.errorMessage.value }}</div>
+      <div v-if="meeting.statusMessage.value" class="alert alert-info rounded-0 border-0 mb-0 px-3 px-lg-4 py-2">{{ meeting.statusMessage.value }}</div>
+    </div>
+
+    <main class="app-main">
+      <TranscriptPanel
+        class="transcript-pane p-3 p-lg-4"
+        :paragraphs="meeting.paragraphs.value"
+        :segments="meeting.segments.value"
+        :interim="meeting.interim.value"
+      />
+      <SummaryPanel
+        class="summary-pane p-3 p-lg-4"
+        :summary="meeting.summary.value"
+        :version="meeting.version.value"
+        :last-summarized-at="meeting.lastSummarizedAt.value"
+        :last-usage="meeting.lastUsage.value"
+        :changed-ids="meeting.changedIds.value"
+      />
+    </main>
+  </div>
+</template>

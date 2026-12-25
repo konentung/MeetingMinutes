@@ -1,0 +1,170 @@
+/* 全站主題：覆寫 Bootstrap 變數，單一墨綠主色，其餘用中性色。 */
+
+:root {
+  --app-accent: #1f4d3a;
+  --app-accent-dark: #163a2b;
+  --app-accent-soft: #edf3ef;
+  --app-surface: #ffffff;
+  --app-canvas: #f7f8f7;
+
+  --bs-primary: var(--app-accent);
+  --bs-primary-rgb: 31, 77, 58;
+  --bs-secondary-rgb: 95, 107, 101;
+  --bs-body-bg: var(--app-canvas);
+  --bs-body-color: #24302a;
+  --bs-body-line-height: 1.7;
+  --bs-border-color: #e1e6e3;
+  --bs-font-sans-serif: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+
+/* 按鈕 */
+.btn-primary {
+  --bs-btn-bg: var(--app-accent);
+  --bs-btn-border-color: var(--app-accent);
+  --bs-btn-hover-bg: var(--app-accent-dark);
+  --bs-btn-hover-border-color: var(--app-accent-dark);
+  --bs-btn-active-bg: var(--app-accent-dark);
+  --bs-btn-active-border-color: var(--app-accent-dark);
+  --bs-btn-disabled-bg: var(--app-accent);
+  --bs-btn-disabled-border-color: var(--app-accent);
+  --bs-btn-focus-shadow-rgb: 31, 77, 58;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--app-accent);
+  --bs-btn-border-color: var(--app-accent);
+  --bs-btn-hover-bg: var(--app-accent-soft);
+  --bs-btn-hover-color: var(--app-accent);
+  --bs-btn-hover-border-color: var(--app-accent);
+  --bs-btn-active-bg: var(--app-accent-soft);
+  --bs-btn-active-color: var(--app-accent);
+  --bs-btn-active-border-color: var(--app-accent);
+  --bs-btn-disabled-color: var(--app-accent);
+  --bs-btn-disabled-border-color: var(--app-accent);
+  --bs-btn-focus-shadow-rgb: 31, 77, 58;
+}
+
+.btn-quiet {
+  --bs-btn-color: rgb(var(--bs-secondary-rgb));
+  --bs-btn-border-color: transparent;
+  --bs-btn-hover-color: var(--bs-body-color);
+  --bs-btn-hover-bg: var(--app-accent-soft);
+  --bs-btn-hover-border-color: transparent;
+  --bs-btn-active-color: var(--bs-body-color);
+  --bs-btn-active-bg: var(--app-accent-soft);
+  --bs-btn-active-border-color: transparent;
+  --bs-btn-disabled-color: rgb(var(--bs-secondary-rgb));
+  --bs-btn-disabled-border-color: transparent;
+  --bs-btn-focus-shadow-rgb: 31, 77, 58;
+}
+
+/* 表單與提示 */
+.form-control:focus {
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.15);
+}
+
+.alert-info {
+  --bs-alert-color: var(--app-accent);
+  --bs-alert-bg: var(--app-accent-soft);
+  --bs-alert-border-color: transparent;
+}
+
+/* 版面：窄螢幕整頁捲動，桌面版左右兩欄各自捲動 */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--app-surface);
+}
+
+.app-main {
+  display: grid;
+}
+
+.transcript-pane {
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.summary-pane {
+  background: var(--app-surface);
+}
+
+@media (min-width: 992px) {
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+
+  .app-main {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .transcript-pane,
+  .summary-pane {
+    overflow-y: auto;
+  }
+
+  .transcript-pane {
+    border-right: 1px solid var(--bs-border-color);
+    border-bottom: 0;
+  }
+}
+
+/* 連線狀態：實心為開啟，空心為關閉，不只靠顏色區分 */
+.status-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid rgb(var(--bs-secondary-rgb));
+  border-radius: 50%;
+}
+
+.status-dot.is-on {
+  border-color: var(--app-accent);
+  background: var(--app-accent);
+}
+
+/* 逐字稿 */
+.transcript-lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 1rem;
+  row-gap: 0.375rem;
+  align-items: baseline;
+}
+
+.transcript-group + .transcript-group {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+/* 摘要 */
+.section-title {
+  margin-bottom: 0.75rem;
+  color: var(--app-accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.summary-section + .summary-section {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.summary-item {
+  margin-left: -0.75rem;
+  padding: 0.375rem 0.75rem;
+  border-left: 3px solid transparent;
+}
+
+.summary-item.is-changed {
+  border-left-color: var(--app-accent);
+  background: var(--app-accent-soft);
+}
