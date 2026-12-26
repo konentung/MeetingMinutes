@@ -57,6 +57,7 @@
       "id": "bind-localhost",
       "title": "後端只接受本機連線並檢查 Origin",
       "branch": "fix/bind-localhost",
+      "review_effort": "high",
       "depends_on": ["test-foundation", "configurable-port"],
       "scope": ["apps/server/src/**", "apps/web/vite.config.ts", "README.md"],
       "acceptance": [
@@ -70,6 +71,7 @@
       "id": "validate-ws-messages",
       "title": "用 zod 驗證前端送來的 WebSocket 訊息",
       "branch": "fix/validate-ws-messages",
+      "review_effort": "high",
       "depends_on": ["test-foundation"],
       "scope": ["packages/shared/src/index.ts", "apps/server/src/**"],
       "acceptance": [
@@ -83,6 +85,7 @@
       "id": "meeting-history-api",
       "title": "後端提供歷史會議清單，並能安全切換會議",
       "branch": "feat/meeting-history-api",
+      "review_effort": "high",
       "depends_on": ["test-foundation", "validate-ws-messages", "bind-localhost"],
       "scope": ["packages/shared/src/index.ts", "apps/server/src/**"],
       "acceptance": [
