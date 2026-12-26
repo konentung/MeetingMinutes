@@ -48,7 +48,7 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
     audio = null;
   }
 
-  /** 上一場還沒停完就開新會議時，丟掉舊辨識器，避免它的 onend 影響新的音軌 */
+  /** 換會議前丟掉舊辨識器，避免它晚到的結果或 onend 影響下一場 */
   function discard(): void {
     stoppingWithAudio = false;
     if (recognition) {
@@ -187,5 +187,5 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
     releaseAudio();
   });
 
-  return { supported, listening, interim, errorMessage, start, stop, flush };
+  return { supported, listening, interim, errorMessage, start, stop, flush, discard };
 }

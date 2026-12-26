@@ -3,6 +3,7 @@ import type { Paragraph, ServerMessage, Summary, SummaryStatus, TranscriptSegmen
 import { formatClock } from "@meeting-minutes/shared";
 import { AudioCaptureError, useMeetingAudio, type MeetingAudio } from "./useMeetingAudio";
 import { useMeetingSocket } from "./useMeetingSocket";
+import { useRecordingImport } from "./useRecordingImport";
 import { useSpeechRecognition } from "./useSpeechRecognition";
 
 const HIGHLIGHT_MS = 6000;
@@ -37,6 +38,13 @@ export function useMeeting() {
   let link: LinkState = "idle";
   /** 正在等使用者選擇分享內容與麥克風權限 */
   const starting = ref(false);
+  /** 正在等最後一句定稿，還沒送出整理 */
+  const summarizing = ref(false);
+  /** 已匯入、等目前會議同步完才能開啟的會議 */
+  const importedId = ref<string | null>(null);
+  /** 正在開啟的匯入會議，用來檢查伺服器接回的是不是同一場 */
+  let openingId: string | null = null;
+  let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
   const socket = useMeetingSocket(handleMessage, handleOpen);
   const speech = useSpeechRecognition((final) => {
@@ -45,6 +53,13 @@ export function useMeeting() {
     if (link === "synced") sendSegment(segment);
   });
   const meetingAudio = useMeetingAudio();
+  const recording = useRecordingImport((id) => {
+    importedId.value = id;
+    openImported();
+  });
+
+  /** 上傳、辨識、等待開啟都算匯入中，期間不能開始會議或整理 */
+  const importing = computed(() => recording.phase.value !== "idle" || importedId.value !== null);
 
   /** 沒有混音時收的是預設麥克風 */
   const audioSourceLabel = computed(() => {
@@ -76,6 +91,51 @@ export function useMeeting() {
     return currentHasText || failedBefore;
   });
 
+  const canImport = computed(
+    () =>
+      !importing.value && !active.value && !starting.value && !endPending.value &&
+      socket.connected.value && status.value === "idle" && !summarizing.value && pending.value.length === 0,
+  );
+
+  /** 清掉畫面上這場會議的內容，避免帶到下一場 */
+  function resetMeeting(): void {
+    clearTimeout(highlightTimer);
+    meetingId.value = null;
+    startedAt.value = null;
+    paragraphs.value = [];
+    segments.value = [];
+    pending.value = [];
+    summary.value = null;
+    version.value = 0;
+    status.value = "idle";
+    statusMessage.value = null;
+    lastSummarizedAt.value = null;
+    lastUsage.value = null;
+    errorMessage.value = null;
+    changedIds.value = new Set();
+  }
+
+  /** 目前會議的句子都送達後才切到匯入的會議；斷線時等重連後再試 */
+  function openImported(): void {
+    const id = importedId.value;
+    if (!id || link === "syncing" || pending.value.length > 0 || endPending.value) return;
+    if (!socket.send({ type: "meeting.resume", meetingId: id, active: false })) return;
+    // 舊會議還沒定稿的最後一句不可進到新會議
+    speech.discard();
+    resetMeeting();
+    meetingId.value = id;
+    openingId = id;
+    importedId.value = null;
+    link = "syncing";
+  }
+
+  function importRecording(file: File): void {
+    if (!canImport.value) return;
+    errorMessage.value = null;
+    // 剛結束會議時最後一句可能還沒定稿，上傳期間讓它照常送到原本的會議
+    recording.start(file);
+  }
+
   function sendSegment(segment: PendingSegment): void {
     socket.send({ type: "transcript.segment", ...segment });
   }
@@ -83,7 +143,10 @@ export function useMeeting() {
   /** 每次連上時接回畫面上的會議；已結束的也要接回，才能補送逐字稿與再整理 */
   function handleOpen(): void {
     link = "idle";
-    if (!meetingId.value && !active.value && !endPending.value) return;
+    if (!meetingId.value && !active.value && !endPending.value) {
+      openImported();
+      return;
+    }
     link = "syncing";
     socket.send(
       meetingId.value
@@ -120,6 +183,11 @@ export function useMeeting() {
         version.value = message.version;
         status.value = message.status;
         lastSummarizedAt.value = message.lastSummarizedAt;
+        if (openingId && openingId !== message.meetingId) {
+          statusMessage.value = null;
+          errorMessage.value = "無法開啟匯入的會議，請看後端 log";
+        }
+        openingId = null;
         break;
       case "transcript.accepted":
         pending.value = pending.value.filter((s) => s.id !== message.segment.id);
@@ -150,6 +218,7 @@ export function useMeeting() {
         errorMessage.value = message.message;
         break;
     }
+    openImported();
   }
 
   /** 比對新舊摘要，找出新增或內容變更的項目 id，給卡片高亮用 */
@@ -167,14 +236,15 @@ export function useMeeting() {
       }
     }
     changedIds.value = changed;
-    setTimeout(() => {
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
       changedIds.value = new Set();
     }, HIGHLIGHT_MS);
   }
 
   /** 要收電腦聲音時，先取得音訊成功才開始會議；失敗時保留原本的內容 */
   async function startMeeting(shareComputerAudio = false): Promise<void> {
-    if (starting.value) return;
+    if (starting.value || importing.value) return;
     if (link === "syncing") {
       errorMessage.value = "上一場會議還在同步，請稍後再試";
       return;
@@ -204,17 +274,12 @@ export function useMeeting() {
       return;
     }
     link = "syncing";
-    errorMessage.value = null;
-    meetingId.value = null;
-    paragraphs.value = [];
-    segments.value = [];
-    pending.value = [];
+    openingId = null;
+    recording.errorMessage.value = null;
+    resetMeeting();
     const now = Date.now();
     startedAt.value = new Date(now).toISOString();
     active.value = true;
-    summary.value = null;
-    version.value = 0;
-    lastSummarizedAt.value = null;
     speech.start(now, audio);
   }
 
@@ -227,10 +292,14 @@ export function useMeeting() {
 
   /** 唯一會呼叫模型的入口，會議結束後也能用：先逼出最後一句 final，再送 summary.request */
   async function summarize(glossary: string): Promise<void> {
+    if (importing.value || summarizing.value) return;
+    summarizing.value = true;
     try {
       await speech.flush();
     } catch (error) {
       console.warn("[meeting] flush 失敗，直接送出", error);
+    } finally {
+      summarizing.value = false;
     }
     // 斷線時不代為排隊，重連後由使用者自己再按
     if (link !== "synced" || !socket.send({ type: "summary.request", glossary })) {
@@ -259,5 +328,7 @@ export function useMeeting() {
     speechSupported: speech.supported, speechError: speech.errorMessage,
     starting, audioSourceLabel, audioInterrupted, computerAudioSupported: meetingAudio.supported, audioWarning: meetingAudio.warning,
     startMeeting, endMeeting, summarize, downloadTranscript,
+    importing, canImport, importRecording, cancelImport: recording.cancel,
+    importPhase: recording.phase, importProgress: recording.progress, importError: recording.errorMessage,
   };
 }

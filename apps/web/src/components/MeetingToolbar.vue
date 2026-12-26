@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SummaryStatus } from "@meeting-minutes/shared";
 import { ref } from "vue";
+import type { ImportPhase } from "../composables/useRecordingImport";
 
 const props = defineProps<{
   active: boolean;
@@ -15,6 +16,10 @@ const props = defineProps<{
   minutesSince: number | null;
   overdue: boolean;
   hasTranscript: boolean;
+  canImport: boolean;
+  importing: boolean;
+  importPhase: ImportPhase;
+  importProgress: number;
 }>();
 
 const emit = defineEmits<{
@@ -22,9 +27,26 @@ const emit = defineEmits<{
   end: [];
   summarize: [];
   download: [];
+  import: [file: File];
+  cancelImport: [];
 }>();
 
 const shareComputerAudio = ref(false);
+const fileInput = ref<HTMLInputElement | null>(null);
+
+function onFileSelected(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  // 清掉選取值，同一個檔案才能再選一次
+  input.value = "";
+  if (file) emit("import", file);
+}
+
+function importLabel(): string {
+  if (props.importPhase === "uploading") return `上傳中 ${props.importProgress}%`;
+  if (props.importPhase === "transcribing") return "辨識中…";
+  return "等待開啟…";
+}
 
 const isMac = navigator.platform.toUpperCase().includes("MAC");
 const shortcutLabel = isMac ? "⌘ + Enter" : "Ctrl + Enter";
@@ -82,6 +104,16 @@ function summarizeLabel(): string {
       </button>
       <button type="button" class="btn btn-quiet" :disabled="!hasTranscript" @click="emit('download')">下載逐字稿</button>
 
+      <input ref="fileInput" type="file" class="d-none" accept="video/*,audio/*,.mkv,.webm" @change="onFileSelected" />
+      <template v-if="importing">
+        <span class="d-inline-flex align-items-center gap-2 small text-secondary" role="status">
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          {{ importLabel() }}
+        </span>
+        <button v-if="importPhase !== 'idle'" type="button" class="btn btn-quiet" @click="emit('cancelImport')">取消匯入</button>
+      </template>
+      <button v-else type="button" class="btn btn-quiet" :disabled="!canImport" @click="fileInput?.click()">匯入影片／錄音</button>
+
       <div v-if="computerAudioSupported" class="form-check mb-0">
         <input
           id="share-computer-audio"
@@ -96,7 +128,7 @@ function summarizeLabel(): string {
         v-if="!active"
         type="button"
         class="btn btn-outline-primary"
-        :disabled="!connected || starting"
+        :disabled="!connected || starting || importing"
         @click="emit('start', shareComputerAudio)"
       >
         開始會議
@@ -106,7 +138,7 @@ function summarizeLabel(): string {
       <button
         type="button"
         class="btn btn-primary fw-semibold px-4"
-        :disabled="status !== 'idle' || !canSummarize"
+        :disabled="status !== 'idle' || !canSummarize || importing"
         :title="`快捷鍵 ${shortcutLabel}`"
         @click="emit('summarize')"
       >

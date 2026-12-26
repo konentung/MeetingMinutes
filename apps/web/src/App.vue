@@ -46,6 +46,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         :minutes-since="meeting.active.value ? reminder.minutesSince.value : null"
         :overdue="reminder.overdue.value"
         :has-transcript="meeting.segments.value.length > 0"
+        :can-import="meeting.canImport.value"
+        :importing="meeting.importing.value"
+        :import-phase="meeting.importPhase.value"
+        :import-progress="meeting.importProgress.value"
+        @import="meeting.importRecording"
+        @cancel-import="meeting.cancelImport"
         @start="meeting.startMeeting"
         @end="meeting.endMeeting"
         @summarize="onSummarize"
@@ -56,7 +62,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
     <SettingsPanel v-model:reminder-minutes="reminderMinutes" v-model:glossary="glossary" />
 
     <div>
-      <div v-if="!meeting.speechSupported" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">此瀏覽器不支援語音辨識，請改用 Chrome。</div>
+      <div v-if="!meeting.speechSupported" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">此瀏覽器不支援語音辨識，即時收音請改用 Chrome；匯入影片／錄音仍可使用。</div>
+      <div v-if="meeting.importError.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.importError.value }}</div>
       <div v-if="meeting.speechError.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.speechError.value }}</div>
       <div v-if="meeting.audioWarning.value" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.audioWarning.value }}</div>
       <div v-if="meeting.connectionNotice.value" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.connectionNotice.value }}</div>

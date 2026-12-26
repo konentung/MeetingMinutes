@@ -11,12 +11,14 @@ import type { SummaryProvider } from "../services/summaryProvider";
 export class MeetingController {
   private readonly registry: MeetingRegistry;
 
-  constructor(summaryProvider: SummaryProvider) {
-    this.registry = new MeetingRegistry(summaryProvider);
+  constructor(summaryProvider: SummaryProvider, dataDir?: string) {
+    this.registry = new MeetingRegistry(summaryProvider, dataDir);
   }
 
   handleConnection(socket: WebSocket): void {
     let session: MeetingSession | null = null;
+    /** 每次開始、接回或關閉都加一，讓還在讀檔的舊接回作廢 */
+    let generation = 0;
     const send = (message: ServerMessage): void => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
     };
@@ -33,15 +35,24 @@ export class MeetingController {
       try {
         switch (message.type) {
           case "meeting.start":
+            generation += 1;
             // 先卸下這條連線上的舊會議，避免它還在跑的整理結果送進新會議
             void session?.detach(send);
             session = this.registry.start(send);
             console.log(`[meeting] start ${session.meetingId}`);
             break;
-          case "meeting.resume":
-            session = await this.registry.resume(message.meetingId, message.active, send);
-            console.log(`[meeting] resume ${message.meetingId} -> ${session.meetingId}`);
+          case "meeting.resume": {
+            const current = ++generation;
+            const resumed = await this.registry.resume(message.meetingId, message.active, send, (target) => {
+              if (current !== generation) return false;
+              // 目標載入後才卸下舊會議；同一場重連時不可把自己卸下
+              if (session !== target) void session?.detach(send);
+              session = target;
+              return true;
+            });
+            if (resumed) console.log(`[meeting] resume ${message.meetingId} -> ${resumed.meetingId}`);
             break;
+          }
           case "transcript.segment":
             session?.addSegment(message.id, message.text, message.startSec, message.endSec);
             break;
@@ -64,6 +75,7 @@ export class MeetingController {
     });
 
     socket.on("close", () => {
+      generation += 1;
       void session?.detach(send);
     });
   }
