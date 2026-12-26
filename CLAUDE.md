@@ -24,7 +24,7 @@ pnpm verify       # 改完必跑：typecheck、test、build，CI 也跑這個
 完整規則見 `docs/HARNESS_RULES.md`。使用者輸入 `/run-task [task-id]` 會執行 `tasks.json` 的一個任務。
 
 - **一個項目一個分支、一個 PR**，不直接改 `main`；臨時修改也一樣。
-- 開 PR 前先跑 `pnpm verify` 與 code review，P0/P1 全部修完才開。code review 一律由 Codex（GPT 模型）執行，取代全域規範的 `/code-review medium`，做法見 `docs/HARNESS_RULES.md` 第 6 節。
+- 開 PR 前先跑 `pnpm verify` 與 code review，P0/P1 全部修完才開。code review 預設由 Codex（GPT 模型）執行；Codex 因額度或登入問題無法執行時，改用 Claude 的 `/code-review`，做法見 `docs/HARNESS_RULES.md` 第 6 節。
 - 在本專案的任務分支可以自動 commit、push、開 PR，審查出的 P0/P1 可以直接修，不必逐次詢問；這幾點優先於全域規範。
 - 合併只由使用者做。
 - 任務與臨時修改都要同步到 WorkPanel 的「臨時語音會議記錄自動化流程」專案，PR 開好就移到「審核中」，規則見 `docs/HARNESS_RULES.md` 第 10 節。

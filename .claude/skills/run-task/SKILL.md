@@ -43,7 +43,9 @@ disable-model-invocation: true
      > .harness/review/<id>-<輪數>.log 2>&1
    ```
 
-   結果必須有「P0/P1 數量」並逐項列出驗收條件才算完整。指令失敗、沒有結果或結果不完整時再跑一次；仍失敗就執行 `state to <id> NEEDS_HUMAN --reason "Codex 無法審查：..."`。不可改由 Claude 審查，也不可當成通過。
+   結果必須有「P0/P1 數量」並逐項列出驗收條件才算完整。指令失敗，且 log 結尾 Codex CLI 自己的 `ERROR` 訊息指出額度用完（例如 `You’ve hit your usage limit`）或未登入時，直接改用 Claude 審查；log 裡引用的檔案內容不算。其他失敗、沒有結果或結果不完整時再跑一次；仍失敗就執行 `state to <id> NEEDS_HUMAN --reason "無法審查：..."`。沒有結果不可當成通過。
+
+   改用 Claude 審查時，執行 `/code-review <推理強度> origin/main...<branch>`，不加 `--fix` 或 `--comment`，並在參數後面註明「不可讀取 `.env` 與 `data/`」。`/code-review` 拿不到任務資料，所以總管要再照 `review-prompt.md` 的檢查清單對 diff 逐項補查（驗收條件、不可違反的規則、測試作弊、`scope` 越界、`any` 與 `@ts-ignore`、資安與資料遺失），依規則第 6 節分級，把結果用同樣格式寫進 `.harness/review/<id>-<輪數>.md`，開頭寫「審查者：Claude」。第二輪起另外確認前一輪的問題已修好。Claude 也無法審查時，同樣轉成 `NEEDS_HUMAN`。
 4. 讀 `.harness/review/<id>-<輪數>.md`，依規則核對分級，去掉沒有依據的項目。
 5. 還有 P0/P1 時：
    - 執行 `state to <id> REVIEW_FIXING`，交給 `fixer`，再回到第 2 節第 2 步。
