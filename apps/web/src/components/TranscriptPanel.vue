@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { formatClock, type Paragraph, type TranscriptSegment } from "@meeting-minutes/shared";
+import { formatClock, type Paragraph, type SummaryStatus, type TranscriptSegment } from "@meeting-minutes/shared";
 
 const props = defineProps<{
   active: boolean;
   paragraphs: Paragraph[];
   segments: TranscriptSegment[];
   interim: string;
+  status: SummaryStatus;
 }>();
 
 /** 空狀態文字：會議中、已結束（有段落代表開過會）、還沒開始 */
@@ -37,7 +38,7 @@ const grouped = computed(() =>
         <div class="d-flex align-items-center gap-2 mb-2 small text-secondary">
           <span class="fw-semibold">段落 {{ group.paragraph.index + 1 }}</span>
           <span v-if="group.paragraph.summarized" class="badge tag-done text-primary">已整理</span>
-          <span v-else-if="group.paragraph.endSec !== null" class="badge border text-secondary">整理中</span>
+          <span v-else-if="group.paragraph.endSec !== null" class="badge border text-secondary">{{ status === "idle" ? "尚未整理" : "整理中" }}</span>
           <span v-else class="badge border text-secondary">{{ active ? "進行中" : "未整理" }}</span>
         </div>
         <div class="transcript-lines">
