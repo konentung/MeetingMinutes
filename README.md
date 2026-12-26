@@ -21,6 +21,7 @@ pnpm dev                    # 一個指令同時啟動後端 :3001 與前端 :51
 ```
 
 終端機會分別印出 `apps/server dev: [server] provider=... http://localhost:3001` 與 `apps/web dev: ➜ Local: http://localhost:5173/`。
+要換後端埠號就改 `.env` 的 `PORT`，重新啟動 `pnpm dev`（分開啟動時兩個都要重啟），前端會自動跟著連，上面的 3001 會換成你設定的值。
 若 5173 被占用，Vite 會自動改用下一個埠，以終端機印出的網址為準。打開該網址，允許麥克風，按「開始會議」。
 
 要分開啟動也可以（各開一個終端機）：
@@ -83,4 +84,4 @@ handoff/         規劃與交接文件
 - 匯入的影片與錄音：用 macOS 內建辨識在本機處理，不會送到雲端；暫存檔處理完就刪除。
 - 即時收音的語音辨識：Chrome 的 Web Speech API 預設會把音訊送到 Google 伺服器，與選哪個模型無關。勾選「同時收電腦聲音」時，電腦播放的聲音（含會議對方與影片）也會送到 Google。
 - 摘要：用雲端模型時，逐字稿文字會送到該廠商的 API；用 `ollama` 時只在本機處理。
-- API key 只存在 `apps/server` 讀取的 `.env`。
+- API key 只存在根目錄的 `.env`，只有 `apps/server` 使用；前端開發伺服器只從中取 `PORT`。
