@@ -69,7 +69,7 @@ TODO → IN_PROGRESS → VERIFYING → REVIEWING → PR_OPEN → READY_FOR_HUMAN
 - 推理強度預設 `medium`；牽涉資安、連線或輸入驗證、會議資料存取的高風險任務用 `high`，在 `tasks.json` 寫 `"review_effort": "high"`。同一個任務的每一輪用同樣的強度。
 - 每次開始實作前，包括臨時修改，都要先告訴使用者這次審查規劃用的模型、推理強度與理由。實作中發現風險比預期高時可以改用 `high`，並告訴使用者；要調低必須由使用者決定。
 - Codex 要先用 `codex login` 登入。
-- 改用 Claude 審查時，強度與輪數上限不變，P0/P1 一樣要歸零；要告訴使用者，並在 PR 寫明每一輪是誰審的。Claude 也無法審查時停下來找使用者，不可跳過審查。
+- 改用 Claude 審查時，強度與輪數上限不變，P0/P1 一樣要歸零，也同樣不可讀 `.env` 與 `data/`；總管要照 `review-prompt.md` 的清單補查；要告訴使用者，並在 PR 寫明每一輪是誰審的。Claude 也無法審查時停下來找使用者，不可跳過審查。
 - 用 Codex 時，程式碼與任務內容會送到 OpenAI。不可把 `.env` 或 `data/` 的內容放進審查輸入；唯讀 sandbox 只擋寫入，不擋讀取，所以審查指示也禁止 Codex 讀這些檔案。
 
 | 等級 | 內容 | 處理 |
