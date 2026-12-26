@@ -18,7 +18,7 @@
 | 總管（主對話） | 挑任務、建 worktree、派工、更新狀態、推分支、開 PR | 改產品程式碼 |
 | `implementer` | 完成一個任務與對應測試 | 改任務範圍以外的檔案 |
 | `fixer` | 依失敗 log 或 P0/P1 清單找出原因並修正 | 順手重構、處理 P2 |
-| `reviewer` | 讀 diff，輸出問題清單；工具只有讀取權限 | 改檔 |
+| Codex（GPT 模型） | 讀 diff 與相關程式，輸出問題清單；在唯讀 sandbox 執行 | 改檔 |
 
 ## 3. Git
 
@@ -61,7 +61,12 @@ TODO → IN_PROGRESS → VERIFYING → REVIEWING → PR_OPEN → READY_FOR_HUMAN
 
 ## 6. 審查
 
-第一輪跑 `/code-review medium`，並派 `reviewer`；之後各輪只派 `reviewer`，確認前一輪的問題已修好，且修正沒有帶來新問題。
+每一輪都由 Codex CLI 用 GPT 模型審查，不用 `/code-review`，也不派 Claude 審查。第二輪起要附上前一輪的問題，確認已修好，且修正沒有帶來新問題。
+
+- 審查指示在 `.claude/skills/run-task/review-prompt.md`，執行指令在 `SKILL.md` 第 3 節。沒有列在 `tasks.json` 的臨時修改也用同一套，任務 JSON 改成寫明修改目的與範圍。
+- 模型用 `~/.codex/config.toml` 的預設值，不寫死在流程裡；推理強度固定 `medium`。
+- Codex 要先用 `codex login` 登入。無法執行時停下來找使用者，不可跳過審查。
+- 程式碼與任務內容會送到 OpenAI。不可把 `.env` 或 `data/` 的內容放進審查輸入；唯讀 sandbox 只擋寫入，不擋讀取，所以審查指示也禁止 Codex 讀這些檔案。
 
 | 等級 | 內容 | 處理 |
 |---|---|---|

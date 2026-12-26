@@ -28,9 +28,19 @@ disable-model-invocation: true
 ## 3. 審查
 
 1. 執行 `state to <id> REVIEWING`。
-2. 在主要工作目錄執行 `mkdir -p .harness/review`，再到 worktree 執行 `git diff origin/main...HEAD`，輸出到主要工作目錄的 `.harness/review/<id>-<輪數>.diff`。
-3. 第一輪對任務分支與 `origin/main` 的差異跑 `/code-review medium`，並派 `reviewer`；之後只派 `reviewer`，附上前一輪的問題。
-4. 合併結果並依規則分級，去掉重複與沒有依據的項目。
+2. 在主要工作目錄執行 `mkdir -p .harness/review`，寫入 `.harness/review/<id>-<輪數>-input.md`：該任務的完整 JSON；第二輪起再加上前一輪的審查結果與處理方式。
+3. 在主要工作目錄用背景執行跑 Codex，等它結束：
+
+   ```bash
+   rm -f .harness/review/<id>-<輪數>.md
+   cat .claude/skills/run-task/review-prompt.md .harness/review/<id>-<輪數>-input.md \
+     | codex exec -s read-only --ephemeral -c model_reasoning_effort='"medium"' \
+         -C .claude/worktrees/<id> -o "$PWD/.harness/review/<id>-<輪數>.md" - \
+     > .harness/review/<id>-<輪數>.log 2>&1
+   ```
+
+   指令失敗或沒有產生結果時再跑一次；仍失敗就執行 `state to <id> NEEDS_HUMAN --reason "Codex 無法審查：..."`。不可改由 Claude 審查，也不可當成通過。
+4. 讀 `.harness/review/<id>-<輪數>.md`，依規則核對分級，去掉沒有依據的項目。
 5. 還有 P0/P1 時：
    - 執行 `state to <id> REVIEW_FIXING`，交給 `fixer`，再回到第 2 節第 2 步。
    - 輪數已達上限時，推分支並開 Draft PR，再執行 `state to <id> NEEDS_HUMAN --reason "..." --pr <編號>`，然後結束。
