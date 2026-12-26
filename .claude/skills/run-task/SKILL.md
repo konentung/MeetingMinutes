@@ -15,7 +15,7 @@ disable-model-invocation: true
 
 1. 執行 `git fetch origin`，並確認主要工作目錄在 `main`、沒有未提交的修改，再執行 `git pull --ff-only origin main`。不符合就停下來告訴使用者。
 2. 執行 `state show`。對 `READY_FOR_HUMAN` 或 `NEEDS_HUMAN` 且有 PR 的任務，用 GitHub MCP 查詢；已合併的執行 `state to <id> DONE --pr <編號>`。
-3. 用一兩句告訴使用者要做哪個任務、會改哪裡。
+3. 開始實作前，用一兩句告訴使用者要做哪個任務、會改哪裡，以及這次審查規劃用的模型、推理強度與理由（依規則第 6 節）。說完就繼續，不必等回覆；使用者要求調整時照使用者的。
 4. 執行 `state to <id> IN_PROGRESS`。重新開工要加 `--reason "<使用者的指示>"`；上次中斷在其他狀態的任務，先執行 `state to <id> NEEDS_HUMAN --reason "執行中斷"`，問過使用者再重新開工。
 5. 執行 `git worktree add .claude/worktrees/<id> -b <branch> origin/main`，再到該目錄執行 `pnpm install --frozen-lockfile`。重新開工時沿用原本的 worktree 與分支。
 
@@ -35,7 +35,7 @@ disable-model-invocation: true
    set -o pipefail
    rm -f .harness/review/<id>-<輪數>.md
    cat .claude/skills/run-task/review-prompt.md .harness/review/<id>-<輪數>-input.md \
-     | codex exec -s read-only --ephemeral -c model_reasoning_effort='"medium"' \
+     | codex exec -s read-only --ephemeral -m gpt-6.3-astra -c model_reasoning_effort='"<推理強度>"' \
          -C .claude/worktrees/<id> -o "$PWD/.harness/review/<id>-<輪數>.md" - \
      > .harness/review/<id>-<輪數>.log 2>&1
    ```
