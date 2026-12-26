@@ -11,12 +11,15 @@ disable-model-invocation: true
 
 你是總管，不直接改產品程式碼。先讀 `docs/HARNESS_RULES.md`。以下 `state` 代表 `node scripts/harness/state.mjs`，在主要工作目錄執行；它拒絕換狀態時，不可繞過。
 
+「WorkPanel 移到某欄」依規則第 10 節執行。任何步驟轉成 `NEEDS_HUMAN` 時，都要把卡片移到「進行中」並寫明原因。
+
 ## 1. 開工
 
 1. 執行 `git fetch origin`，並確認主要工作目錄在 `main`、沒有未提交的修改，再執行 `git pull --ff-only origin main`。不符合就停下來告訴使用者。
 2. 執行 `state show`。對 `READY_FOR_HUMAN` 或 `NEEDS_HUMAN` 且有 PR 的任務，用 GitHub MCP 查詢；已合併的執行 `state to <id> DONE --pr <編號>`。
+   再依 `state show` 核對 WorkPanel，補上先前沒同步成功的：`tasks.json` 的每個任務都要有卡片，欄位與 PR 連結要符合規則第 10 節。臨時修改從 GitHub 的 PR 清單（開著的與已合併的）找出分支不在 `tasks.json` 的，沒有卡片就補建；Draft 放「進行中」，其他開著的放「審核中」，已合併的放「完成」。WorkPanel 啟用前就合併的 PR #1～#4 不補。
 3. 用一兩句告訴使用者要做哪個任務、會改哪裡。
-4. 執行 `state to <id> IN_PROGRESS`。重新開工要加 `--reason "<使用者的指示>"`；上次中斷在其他狀態的任務，先執行 `state to <id> NEEDS_HUMAN --reason "執行中斷"`，問過使用者再重新開工。
+4. 執行 `state to <id> IN_PROGRESS`。重新開工要加 `--reason "<使用者的指示>"`；上次中斷在其他狀態的任務，先執行 `state to <id> NEEDS_HUMAN --reason "執行中斷"`，問過使用者再重新開工。成功後 WorkPanel 移到「進行中」。
 5. 執行 `git worktree add .claude/worktrees/<id> -b <branch> origin/main`，再到該目錄執行 `pnpm install --frozen-lockfile`。重新開工時沿用原本的 worktree 與分支。
 
 ## 2. 實作與驗證
@@ -40,6 +43,7 @@ disable-model-invocation: true
 1. 執行 `state to <id> PR_OPEN --blockers 0`。
 2. 在 worktree 執行 `git push -u origin <branch>`。
 3. 依 `.github/pull_request_template.md` 填寫內容，用 `mcp__github__create_pull_request` 開到 `main`。已經有 PR 時改用 `mcp__github__update_pull_request`。
+   PR 開好後，WorkPanel 立刻移到「審核中」並附上 PR 連結，不必等 CI。
 4. 用 `mcp__github__pull_request_read` 的 `get_check_runs` 確認 CI。剛推上去時可能還沒有結果；沒有結果不等於通過。
 5. CI 失敗時執行 `state to <id> CI_FIXING`，在本機重現後交給 `fixer`，再回到第 2 節第 2 步。
    無法重現或超過上限時，把 PR 改成 Draft，再執行 `state to <id> NEEDS_HUMAN --reason "..." --pr <編號>`。
@@ -47,6 +51,6 @@ disable-model-invocation: true
 ## 5. 交付
 
 1. CI 通過後執行 `state to <id> READY_FOR_HUMAN --pr <編號>`。
-2. 回報 PR 連結、驗證結果、審查輪數、P2 建議，以及使用者要驗收的步驟。
+2. 回報 PR 連結、驗證結果、審查輪數、P2 建議，使用者要驗收的步驟，以及 WorkPanel 卡片連結；沒有同步成功的要寫明。
 3. 停下來，不合併，也不自動開始下一個任務。
 4. 保留 worktree 到 PR 合併；合併後用 `git worktree remove` 移除，不加 `--force`。
