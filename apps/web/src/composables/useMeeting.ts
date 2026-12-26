@@ -40,10 +40,18 @@ export function useMeeting() {
   const starting = ref(false);
   /** 正在等最後一句定稿，還沒送出整理 */
   const summarizing = ref(false);
-  /** 已匯入、等目前會議同步完才能開啟的會議 */
+  /** 已匯入、還沒確認開啟成功的會議 */
   const importedId = ref<string | null>(null);
-  /** 正在開啟的匯入會議，用來檢查伺服器接回的是不是同一場 */
+  const importOpenFailed = ref(false);
+  /** 已送出開啟請求、等伺服器回覆的匯入會議 */
   let openingId: string | null = null;
+  /** 放棄開啟的會議，晚到的快照要忽略 */
+  let abandonedId: string | null = null;
+  /** summary.request 已送出、還沒收到伺服器狀態 */
+  const awaitingSummary = ref(false);
+  const summaryStatus = computed<SummaryStatus>(() =>
+    awaitingSummary.value && status.value === "idle" ? "running" : status.value,
+  );
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
   const socket = useMeetingSocket(handleMessage, handleOpen);
@@ -94,7 +102,7 @@ export function useMeeting() {
   const canImport = computed(
     () =>
       !importing.value && !active.value && !starting.value && !endPending.value &&
-      socket.connected.value && status.value === "idle" && !summarizing.value && pending.value.length === 0,
+      socket.connected.value && summaryStatus.value === "idle" && !summarizing.value && pending.value.length === 0,
   );
 
   /** 清掉畫面上這場會議的內容，避免帶到下一場 */
@@ -108,6 +116,7 @@ export function useMeeting() {
     summary.value = null;
     version.value = 0;
     status.value = "idle";
+    awaitingSummary.value = false;
     statusMessage.value = null;
     lastSummarizedAt.value = null;
     lastUsage.value = null;
@@ -115,18 +124,43 @@ export function useMeeting() {
     changedIds.value = new Set();
   }
 
-  /** 目前會議的句子都送達後才切到匯入的會議；斷線時等重連後再試 */
+  /**
+   * 目前會議的最後一句定稿、送達並確認，且沒有整理中，才要求開啟匯入的會議。
+   * 原畫面等收到該會議的快照才清掉；斷線時等重連後再試。
+   */
   function openImported(): void {
     const id = importedId.value;
-    if (!id || link === "syncing" || pending.value.length > 0 || endPending.value) return;
-    if (!socket.send({ type: "meeting.resume", meetingId: id, active: false })) return;
-    // 舊會議還沒定稿的最後一句不可進到新會議
-    speech.discard();
-    resetMeeting();
-    meetingId.value = id;
-    openingId = id;
+    if (!id || openingId || importOpenFailed.value) return;
+    if (speech.listening.value || link === "syncing" || pending.value.length > 0 || endPending.value) return;
+    if (summaryStatus.value !== "idle" || summarizing.value) return;
+    if (speech.running()) {
+      void speech.settle().then(openImported);
+      return;
+    }
+    if (socket.send({ type: "meeting.resume", meetingId: id, active: false, mustExist: true })) openingId = id;
+  }
+
+  function retryImport(): void {
+    importOpenFailed.value = false;
+    errorMessage.value = null;
+    openImported();
+  }
+
+  /** 上傳中就中止；已匯入則放棄開啟，留在原會議 */
+  function cancelImport(): void {
+    const id = importedId.value;
+    if (!id) return recording.cancel();
     importedId.value = null;
-    link = "syncing";
+    importOpenFailed.value = false;
+    errorMessage.value = null;
+    statusMessage.value = `已放棄開啟。匯入的逐字稿已存檔在 data/meetings/${id}.json。`;
+    if (!openingId) return;
+    abandonedId = openingId;
+    openingId = null;
+    // 伺服器可能已切過去，重新接回原會議
+    if (meetingId.value && socket.send({ type: "meeting.resume", meetingId: meetingId.value, active: false })) {
+      link = "syncing";
+    }
   }
 
   function importRecording(file: File): void {
@@ -143,6 +177,8 @@ export function useMeeting() {
   /** 每次連上時接回畫面上的會議；已結束的也要接回，才能補送逐字稿與再整理 */
   function handleOpen(): void {
     link = "idle";
+    // 舊連線上的開啟請求不會有回覆了，接回原會議後再送
+    openingId = null;
     if (!meetingId.value && !active.value && !endPending.value) {
       openImported();
       return;
@@ -165,8 +201,18 @@ export function useMeeting() {
   }
 
   function handleMessage(message: ServerMessage): void {
+    // 等快照期間收到的是上一場會議的訊息
+    if (link === "syncing" && !["meeting.state", "meeting.resume_failed", "error"].includes(message.type)) return;
     switch (message.type) {
       case "meeting.state":
+        if (message.meetingId === abandonedId) return;
+        if (message.meetingId === openingId) {
+          resetMeeting();
+          meetingId.value = openingId;
+          openingId = null;
+          importedId.value = null;
+        }
+        awaitingSummary.value = false;
         link = "synced";
         if (meetingId.value && meetingId.value !== message.meetingId) {
           statusMessage.value = "伺服器找不到原本的會議紀錄，已把逐字稿存成新的一場，請再按一次整理。";
@@ -183,11 +229,12 @@ export function useMeeting() {
         version.value = message.version;
         status.value = message.status;
         lastSummarizedAt.value = message.lastSummarizedAt;
-        if (openingId && openingId !== message.meetingId) {
-          statusMessage.value = null;
-          errorMessage.value = "無法開啟匯入的會議，請看後端 log";
-        }
+        break;
+      case "meeting.resume_failed":
+        if (message.meetingId !== openingId) break;
         openingId = null;
+        importOpenFailed.value = true;
+        errorMessage.value = `${message.message}。逐字稿仍在 data/meetings/${message.meetingId}.json，可重試或放棄。`;
         break;
       case "transcript.accepted":
         pending.value = pending.value.filter((s) => s.id !== message.segment.id);
@@ -211,10 +258,12 @@ export function useMeeting() {
         errorMessage.value = null;
         break;
       case "summary.status":
+        awaitingSummary.value = false;
         status.value = message.state;
         statusMessage.value = message.message ?? null;
         break;
       case "error":
+        awaitingSummary.value = false;
         errorMessage.value = message.message;
         break;
     }
@@ -250,19 +299,23 @@ export function useMeeting() {
       return;
     }
     let audio: MeetingAudio | null = null;
-    if (shareComputerAudio) {
-      starting.value = true;
-      errorMessage.value = null;
-      try {
-        audio = await meetingAudio.acquire();
-      } catch (error) {
-        errorMessage.value = error instanceof AudioCaptureError ? error.message : `無法取得音訊：${String(error)}`;
-        return;
-      } finally {
-        starting.value = false;
+    starting.value = true;
+    try {
+      if (shareComputerAudio) {
+        errorMessage.value = null;
+        try {
+          audio = await meetingAudio.acquire();
+        } catch (error) {
+          errorMessage.value = error instanceof AudioCaptureError ? error.message : `無法取得音訊：${String(error)}`;
+          return;
+        }
       }
+      // 上一場的最後一句要先送到原會議
+      await speech.settle();
+    } finally {
+      starting.value = false;
     }
-    // 等待音訊期間連線狀態可能改變
+    // 等待期間連線狀態可能改變
     if ((link as LinkState) === "syncing") {
       audio?.release();
       errorMessage.value = "上一場會議還在同步，請稍後再試";
@@ -274,7 +327,6 @@ export function useMeeting() {
       return;
     }
     link = "syncing";
-    openingId = null;
     recording.errorMessage.value = null;
     resetMeeting();
     const now = Date.now();
@@ -306,6 +358,7 @@ export function useMeeting() {
       errorMessage.value = "與伺服器斷線，無法整理，連上後請再按一次";
       return;
     }
+    awaitingSummary.value = true;
     errorMessage.value = null;
   }
 
@@ -322,13 +375,13 @@ export function useMeeting() {
   socket.connect();
 
   return {
-    meetingId, startedAt, active, paragraphs, segments: allSegments, summary, version, status, statusMessage,
+    meetingId, startedAt, active, paragraphs, segments: allSegments, summary, version, status: summaryStatus, statusMessage,
     lastSummarizedAt, lastUsage, errorMessage, connectionNotice, changedIds, hasUnsummarized,
     connected: socket.connected, listening: speech.listening, interim: speech.interim,
     speechSupported: speech.supported, speechError: speech.errorMessage,
     starting, audioSourceLabel, audioInterrupted, computerAudioSupported: meetingAudio.supported, audioWarning: meetingAudio.warning,
     startMeeting, endMeeting, summarize, downloadTranscript,
-    importing, canImport, importRecording, cancelImport: recording.cancel,
+    importing, canImport, importRecording, cancelImport, retryImport, importOpenFailed,
     importPhase: recording.phase, importProgress: recording.progress, importError: recording.errorMessage,
   };
 }

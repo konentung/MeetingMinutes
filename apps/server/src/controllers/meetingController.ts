@@ -23,6 +23,10 @@ export class MeetingController {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
     };
 
+    const sendResumeFailed = (meetingId: string): void => {
+      send({ type: "meeting.resume_failed", meetingId, message: "無法開啟匯入的會議，請看後端 log" });
+    };
+
     socket.on("message", async (raw) => {
       let message: ClientMessage;
       try {
@@ -49,8 +53,9 @@ export class MeetingController {
               if (session !== target) void session?.detach(send);
               session = target;
               return true;
-            });
+            }, message.mustExist);
             if (resumed) console.log(`[meeting] resume ${message.meetingId} -> ${resumed.meetingId}`);
+            else if (message.mustExist && current === generation) sendResumeFailed(message.meetingId);
             break;
           }
           case "transcript.segment":
@@ -70,6 +75,10 @@ export class MeetingController {
         }
       } catch (error) {
         console.error("[controller] 處理訊息失敗", error);
+        if (message.type === "meeting.resume" && message.mustExist) {
+          sendResumeFailed(message.meetingId);
+          return;
+        }
         send({ type: "error", message: "伺服器處理失敗，請看後端 log" });
       }
     });

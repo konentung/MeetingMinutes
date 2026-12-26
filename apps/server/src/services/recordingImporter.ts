@@ -44,6 +44,7 @@ export class RecordingImporter {
     if (this.busy) throw new ImportError(409, "另一個檔案正在匯入，請等它完成");
     this.checkSize(declaredBytes);
     this.busy = true;
+    const startedAt = new Date().toISOString();
     let workDir: string | null = null;
     try {
       workDir = await mkdtemp(path.join(this.deps.tmpRoot ?? os.tmpdir(), "meeting-import-"));
@@ -51,7 +52,7 @@ export class RecordingImporter {
       await this.receive(source, input, signal);
       const lines = await this.deps.transcriber.transcribe(input, workDir, signal);
       signal.throwIfAborted();
-      return { meetingId: await this.save(lines) };
+      return { meetingId: await this.save(lines, startedAt) };
     } finally {
       try {
         if (workDir) await rm(workDir, { recursive: true, force: true });
@@ -89,7 +90,7 @@ export class RecordingImporter {
     }
   }
 
-  private async save(lines: TranscribedLine[]): Promise<string> {
+  private async save(lines: TranscribedLine[], startedAt: string): Promise<string> {
     const paragraph: Paragraph = { id: randomUUID(), index: 0, startSec: 0, endSec: null, summarized: false };
     const segments: TranscriptSegment[] = lines
       .map(({ startSec, endSec, text }) => ({
@@ -102,11 +103,10 @@ export class RecordingImporter {
       .filter((segment) => segment.text);
     if (segments.length === 0) throw new ImportError(422, "辨識不到任何文字，請確認檔案裡有清楚的中文語音");
 
-    const now = new Date().toISOString();
     const record: MeetingRecord = {
-      meetingId: createMeetingId(now),
-      startedAt: now,
-      endedAt: now,
+      meetingId: createMeetingId(startedAt),
+      startedAt,
+      endedAt: new Date().toISOString(),
       paragraphs: [paragraph],
       segments,
       summaries: [],

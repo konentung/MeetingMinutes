@@ -19,6 +19,7 @@ const props = defineProps<{
   canImport: boolean;
   importing: boolean;
   importPhase: ImportPhase;
+  importOpenFailed: boolean;
   importProgress: number;
 }>();
 
@@ -29,6 +30,7 @@ const emit = defineEmits<{
   download: [];
   import: [file: File];
   cancelImport: [];
+  retryImport: [];
 }>();
 
 const shareComputerAudio = ref(false);
@@ -45,7 +47,7 @@ function onFileSelected(event: Event): void {
 function importLabel(): string {
   if (props.importPhase === "uploading") return `上傳中 ${props.importProgress}%`;
   if (props.importPhase === "transcribing") return "辨識中…";
-  return "等待開啟…";
+  return props.importOpenFailed ? "開啟失敗" : "等待開啟…";
 }
 
 const isMac = navigator.platform.toUpperCase().includes("MAC");
@@ -107,10 +109,13 @@ function summarizeLabel(): string {
       <input ref="fileInput" type="file" class="d-none" accept="video/*,audio/*,.mkv,.webm" @change="onFileSelected" />
       <template v-if="importing">
         <span class="d-inline-flex align-items-center gap-2 small text-secondary" role="status">
-          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          <span v-if="!importOpenFailed" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
           {{ importLabel() }}
         </span>
-        <button v-if="importPhase !== 'idle'" type="button" class="btn btn-quiet" @click="emit('cancelImport')">取消匯入</button>
+        <button v-if="importOpenFailed" type="button" class="btn btn-quiet" @click="emit('retryImport')">重試開啟</button>
+        <button type="button" class="btn btn-quiet" @click="emit('cancelImport')">
+          {{ importPhase === "idle" ? "放棄開啟" : "取消匯入" }}
+        </button>
       </template>
       <button v-else type="button" class="btn btn-quiet" :disabled="!canImport" @click="fileInput?.click()">匯入影片／錄音</button>
 

@@ -133,6 +133,20 @@ test("成功後存成已結束的會議，確定寫入才回傳 meetingId，並�
   assert.deepEqual(await readdir(tmpRoot), []);
 });
 
+test("會議開始時間與日期 id 取匯入開始的當下", async (t) => {
+  const { importer, transcriber, dataDir } = await setup(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-01T23:50:00.000Z") });
+  transcriber.run = async () => {
+    t.mock.timers.setTime(Date.parse("2026-01-02T00:40:00.000Z"));
+    return LINES;
+  };
+  const { meetingId } = await importer.import(source(), Number.NaN, signal());
+  const record = JSON.parse(await readFile(path.join(dataDir, `${meetingId}.json`), "utf8")) as MeetingRecord;
+  assert.equal(record.startedAt, "2026-01-01T23:50:00.000Z");
+  assert.equal(record.endedAt, "2026-01-02T00:40:00.000Z");
+  assert.ok(meetingId.startsWith("2026-01-01-"));
+});
+
 test("寫入失敗要回報錯誤", async (t) => {
   const { importer, dataDir, tmpRoot } = await setup(t);
   await writeFile(dataDir, "這是檔案，不能當資料夾");

@@ -24,6 +24,7 @@ export class MeetingRegistry {
 
   /**
    * 依序找記憶體、存檔；都找不到就開新的一場，由前端把手上的逐字稿補送過來。
+   * mustExist 時找不到就回傳 null，不開新的。
    * 目標載入後、接上連線前呼叫 beforeAttach；回傳 false 表示這次接回已經過時，放棄。
    */
   async resume(
@@ -31,11 +32,13 @@ export class MeetingRegistry {
     active: boolean,
     client: SendMessage,
     beforeAttach: (target: MeetingSession) => boolean,
+    mustExist = false,
   ): Promise<MeetingSession | null> {
     const store = new MeetingStore(this.dataDir);
     const record = this.sessions.has(meetingId) ? null : await this.loadRecord(store, meetingId);
     // 讀檔期間可能已有另一條連線接回同一場，所以讀完再查一次記憶體
     const existing = this.sessions.get(meetingId);
+    if (mustExist && !existing && record?.meetingId !== meetingId) return null;
     const target = existing ?? this.create(store, record ?? undefined);
     if (!beforeAttach(target)) return null;
     this.sessions.set(target.meetingId, target);

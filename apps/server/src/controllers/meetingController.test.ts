@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -54,7 +54,7 @@ async function setup(t: TestContext) {
   });
   const importOne = () =>
     importer.import(Readable.from([Buffer.from("x")], { objectMode: false }), 1, new AbortController().signal);
-  return { connect, importOne, pending };
+  return { connect, importOne, pending, dataDir };
 }
 
 const fakeResult: SummarizeResult = {
@@ -122,4 +122,57 @@ test("讀檔期間連線已關閉時，不可搶走新連線的會議", async (t
   fresh.push({ type: "transcript.segment", id: "b", text: "新句子", startSec: 1, endSec: 2 });
   await waitFor(() => fresh.received.some((m) => m.type === "transcript.accepted"));
   assert.equal(stale.states().length, 0);
+});
+
+test("mustExist 讀不到匯入的會議時回報失敗，不建立會議也不卸下原會議", async (t) => {
+  const { connect, dataDir } = await setup(t);
+  t.mock.method(console, "error", () => {});
+  const socket = connect();
+  socket.push({ type: "meeting.start" });
+  const broken = "2026-01-01-0000000b";
+  const empty = "2026-01-01-0000000c";
+  await writeFile(path.join(dataDir, `${broken}.json`), "{");
+  await writeFile(path.join(dataDir, `${empty}.json`), "{}");
+
+  for (const meetingId of ["2026-01-01-0000000a", broken, empty]) {
+    const before = socket.received.length;
+    socket.push({ type: "meeting.resume", meetingId, active: false, mustExist: true });
+    await waitFor(() => socket.received.length > before);
+    const reply = socket.received.at(-1)!;
+    assert.equal(reply.type, "meeting.resume_failed");
+    assert.equal(reply.type === "meeting.resume_failed" && reply.meetingId, meetingId);
+  }
+
+  assert.equal(socket.states().length, 1);
+  socket.push({ type: "transcript.segment", id: "still", text: "原會議", startSec: 0, endSec: 1 });
+  await waitFor(() => socket.received.some((m) => m.type === "transcript.accepted"));
+  assert.ok(!(await readdir(dataDir)).includes("2026-01-01-0000000a.json"));
+});
+
+test("一般重連找不到會議時仍開新的一場", async (t) => {
+  const { connect } = await setup(t);
+  const socket = connect();
+  socket.push({ type: "meeting.resume", meetingId: "2026-01-01-0000000a", active: true });
+  await waitFor(() => socket.states().length === 1);
+  assert.notEqual(socket.states()[0]!.meetingId, "2026-01-01-0000000a");
+});
+
+test("切換會議後才完成的整理結果仍存回舊會議", async (t) => {
+  const { connect, importOne, pending, dataDir } = await setup(t);
+  const socket = connect();
+  socket.push({ type: "meeting.start" });
+  const oldId = socket.states()[0]!.meetingId;
+  socket.push({ type: "transcript.segment", id: "a", text: "舊句子", startSec: 0, endSec: 1 });
+  socket.push({ type: "summary.request", glossary: "" });
+  const { meetingId } = await importOne();
+  socket.push({ type: "meeting.resume", meetingId, active: false, mustExist: true });
+  await waitFor(() => socket.states().length === 2);
+  pending[0]!(fakeResult);
+
+  const contextOf = async (id: string): Promise<string | undefined> => {
+    const text = await readFile(path.join(dataDir, `${id}.json`), "utf8").catch(() => "{}");
+    return (JSON.parse(text) as { summaries?: { summary: { context: string } }[] }).summaries?.[0]?.summary.context;
+  };
+  while ((await contextOf(oldId)) !== "舊會議") await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(await contextOf(meetingId), undefined);
 });
