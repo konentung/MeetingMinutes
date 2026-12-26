@@ -17,7 +17,7 @@ disable-model-invocation: true
 
 1. 執行 `git fetch origin`，並確認主要工作目錄在 `main`、沒有未提交的修改，再執行 `git pull --ff-only origin main`。不符合就停下來告訴使用者。
 2. 執行 `state show`。對 `READY_FOR_HUMAN` 或 `NEEDS_HUMAN` 且有 PR 的任務，用 GitHub MCP 查詢；已合併的執行 `state to <id> DONE --pr <編號>`。
-   再依 `state show` 核對 WorkPanel，補上先前沒同步成功的：`tasks.json` 的每個任務都要有卡片，欄位與 PR 連結要符合規則第 10 節。標題是分支名的臨時修改，用分支名查 PR，已開的移到「審核中」，已合併的移到「完成」。
+   再依 `state show` 核對 WorkPanel，補上先前沒同步成功的：`tasks.json` 的每個任務都要有卡片，欄位與 PR 連結要符合規則第 10 節。臨時修改從 GitHub 的 PR 清單（開著的與已合併的）找出分支不在 `tasks.json` 的，沒有卡片就補建；Draft 放「進行中」，其他開著的放「審核中」，已合併的放「完成」。WorkPanel 啟用前就合併的 PR #1～#4 不補。
 3. 用一兩句告訴使用者要做哪個任務、會改哪裡。
 4. 執行 `state to <id> IN_PROGRESS`。重新開工要加 `--reason "<使用者的指示>"`；上次中斷在其他狀態的任務，先執行 `state to <id> NEEDS_HUMAN --reason "執行中斷"`，問過使用者再重新開工。成功後 WorkPanel 移到「進行中」。
 5. 執行 `git worktree add .claude/worktrees/<id> -b <branch> origin/main`，再到該目錄執行 `pnpm install --frozen-lockfile`。重新開工時沿用原本的 worktree 與分支。
