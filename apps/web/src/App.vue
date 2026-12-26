@@ -86,6 +86,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         :paragraphs="meeting.paragraphs.value"
         :segments="meeting.segments.value"
         :interim="meeting.interim.value"
+        :status="meeting.status.value"
       />
       <SummaryPanel
         class="app-panel bg-white border rounded-3 p-3 p-lg-4"
