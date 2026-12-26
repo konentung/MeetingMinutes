@@ -15,13 +15,13 @@ disable-model-invocation: true
 
 1. 執行 `git fetch origin`，並確認主要工作目錄在 `main`、沒有未提交的修改，再執行 `git pull --ff-only origin main`。不符合就停下來告訴使用者。
 2. 執行 `state show`。對 `READY_FOR_HUMAN` 或 `NEEDS_HUMAN` 且有 PR 的任務，用 GitHub MCP 查詢；已合併的執行 `state to <id> DONE --pr <編號>`。
-3. 開始實作前，用一兩句告訴使用者要做哪個任務、會改哪裡，以及這次審查規劃用的模型、推理強度與理由（依規則第 6 節）。說完就繼續，不必等回覆；使用者要求調整時照使用者的。
+3. 用一兩句告訴使用者要做哪個任務、會改哪裡。
 4. 執行 `state to <id> IN_PROGRESS`。重新開工要加 `--reason "<使用者的指示>"`；上次中斷在其他狀態的任務，先執行 `state to <id> NEEDS_HUMAN --reason "執行中斷"`，問過使用者再重新開工。
 5. 執行 `git worktree add .claude/worktrees/<id> -b <branch> origin/main`，再到該目錄執行 `pnpm install --frozen-lockfile`。重新開工時沿用原本的 worktree 與分支。
 
 ## 2. 實作與驗證
 
-1. 派 `implementer`，附上 worktree 絕對路徑與該任務的完整 JSON。
+1. 派工前先告訴使用者這次審查規劃用的模型、推理強度與理由（依規則第 6 節）。說完就繼續，不必等回覆；使用者要求調整時照使用者的。接著派 `implementer`，附上 worktree 絕對路徑與該任務的完整 JSON。
 2. 執行 `state to <id> VERIFYING`，由你在 worktree 執行 `pnpm verify`，並確認 `git status --short` 沒有輸出。不要只相信子 Agent 的回報。
 3. 失敗時執行 `state to <id> RETRYING`，把錯誤 log 交給 `fixer`，再回到上一步。
 
