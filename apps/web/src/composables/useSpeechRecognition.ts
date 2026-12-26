@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { MeetingAudio } from "./useMeetingAudio";
 
 export interface FinalSegment {
@@ -11,12 +11,16 @@ type FinalHandler = (segment: FinalSegment) => void;
 
 /** 停止後等不到 onend 時，最久多久一定釋放音軌 */
 const RELEASE_TIMEOUT_MS = 3000;
+/** 停止後超過這個時間還沒 onend，讓使用者決定要不要放棄最後一句 */
+const STUCK_TIMEOUT_MS = 10_000;
 
 /**
  * 包裝瀏覽器 Web Speech API，實作 TranscriptSource 的角色。
  * - 只把 isFinal 的結果交給 onFinal；interim 只用於畫面顯示。
  * - Chrome 靜音一段時間會自動 onend，這裡在 listening 期間會自動重啟。
  * - 有傳入 MeetingAudio 時辨識它的音軌，停止後負責釋放。
+ * - finishing 期間（已停止收音、還沒 onend）不可啟動下一場，避免最後一句遺失或混入。
+ * - 一直等不到 onend 時只由使用者呼叫 abandonFinal() 放棄，不自動丟棄。
  * - flush() 用 stop/start 強制吐出最後一句 final，給「整理到目前為止」按鈕用。
  */
 export function useSpeechRecognition(onFinal: FinalHandler) {
@@ -31,8 +35,21 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   let flushResolve: (() => void) | null = null;
   let audio: MeetingAudio | null = null;
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
-  /** 使用音軌的辨識器已要求停止、還沒 onend */
-  let stoppingWithAudio = false;
+  /** 辨識器已啟動、還沒 onend */
+  const running = ref(false);
+  /** 已停止收音，還在等最後一句定稿 */
+  const finishing = computed(() => running.value && !listening.value);
+  const finishStuck = ref(false);
+  let stuckTimer: ReturnType<typeof setTimeout> | undefined;
+
+  watch(finishing, (value) => {
+    clearTimeout(stuckTimer);
+    finishStuck.value = false;
+    if (!value) return;
+    stuckTimer = setTimeout(() => {
+      finishStuck.value = true;
+    }, STUCK_TIMEOUT_MS);
+  });
 
   const nowSec = (): number => (Date.now() - meetingStartMs) / 1000;
 
@@ -40,6 +57,7 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   function startRecognition(instance: SpeechRecognition): void {
     if (audio) instance.start(audio.track);
     else instance.start();
+    running.value = true;
   }
 
   function releaseAudio(): void {
@@ -48,9 +66,9 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
     audio = null;
   }
 
-  /** 上一場還沒停完就開新會議時，丟掉舊辨識器，避免它的 onend 影響新的音軌 */
-  function discard(): void {
-    stoppingWithAudio = false;
+  /** 使用者決定不等最後一句：丟掉辨識器與未定稿文字，晚到的結果不再收 */
+  function abandonFinal(): void {
+    if (!finishing.value) return;
     if (recognition) {
       recognition.onresult = null;
       recognition.onerror = null;
@@ -60,6 +78,7 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
     }
     interim.value = "";
     interimStartMs = null;
+    running.value = false;
     flushResolve?.();
     flushResolve = null;
     releaseAudio();
@@ -117,7 +136,7 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
       }
       // 走到這裡時最後一句 final 已經交出，可以釋放音軌
       if (!listening.value) {
-        stoppingWithAudio = false;
+        running.value = false;
         releaseAudio();
       }
       resolve?.();
@@ -126,7 +145,11 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   }
 
   function start(startedAtMs: number, meetingAudio: MeetingAudio | null = null): void {
-    if (stoppingWithAudio) discard();
+    if (running.value) {
+      meetingAudio?.release();
+      errorMessage.value = "上一場的語音辨識還沒結束，這次沒有開始收音。";
+      return;
+    }
     releaseAudio();
     if (!supported) {
       meetingAudio?.release();
@@ -155,7 +178,6 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
     listening.value = false;
     recognition?.stop();
     if (audio) {
-      stoppingWithAudio = true;
       clearTimeout(releaseTimer);
       releaseTimer = setTimeout(releaseAudio, RELEASE_TIMEOUT_MS);
     }
@@ -182,10 +204,11 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   }
 
   onBeforeUnmount(() => {
+    clearTimeout(stuckTimer);
     listening.value = false;
     recognition?.abort();
     releaseAudio();
   });
 
-  return { supported, listening, interim, errorMessage, start, stop, flush };
+  return { supported, listening, finishing, finishStuck, interim, errorMessage, start, stop, flush, abandonFinal };
 }

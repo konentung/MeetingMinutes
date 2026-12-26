@@ -5,6 +5,9 @@ import dotenv from "dotenv";
 import express from "express";
 import { WebSocketServer } from "ws";
 import { MeetingController } from "./controllers/meetingController";
+import { createRecordingHandler } from "./controllers/recordingController";
+import { LocalTranscriber } from "./services/localTranscriber";
+import { RecordingImporter } from "./services/recordingImporter";
 import { PROVIDER_KEY_ENV, createSummaryProvider, readProviderName } from "./services/summaryProvider";
 
 // .env 放在 repo 根目錄，不依賴啟動時的 cwd
@@ -22,7 +25,11 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+app.post("/api/recordings", createRecordingHandler(new RecordingImporter({ transcriber: new LocalTranscriber() })));
+
 const httpServer = createServer(app);
+// 大檔案上傳可能超過預設的 5 分鐘
+httpServer.requestTimeout = 60 * 60 * 1000;
 const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
 const controller = new MeetingController(createSummaryProvider());
 wss.on("connection", (socket) => controller.handleConnection(socket));

@@ -1,6 +1,6 @@
 # MeetingMinutes 專案規範
 
-會議進行中把語音即時轉成逐字稿，使用者按「整理到目前為止」時，由 LLM 產生繁體中文的會議脈絡與重點。
+會議進行中把語音即時轉成逐字稿（也可以匯入錄好的影片或錄音），使用者按「整理到目前為止」時，由 LLM 產生繁體中文的會議脈絡與重點。
 單人、本機執行。通用協作規範見 `~/.claude/CLAUDE.md`，這裡只寫本專案特有的。
 
 ## 最重要的目標
@@ -17,7 +17,7 @@ pnpm dev          # 後端 :3001 + 前端 :5173，用 Chrome 開
 pnpm verify       # 改完必跑：typecheck、test、build，CI 也跑這個
 ```
 
-`pnpm test` 目前只測 Harness 腳本，產品程式還沒有自動化測試。畫面與摘要品質由使用者驗收。
+`pnpm test` 測 Harness 腳本與後端（整理流程、匯入、切換會議）；前端沒有自動化測試。測試不需要 swiftc 或 ffmpeg。畫面與摘要品質由使用者驗收。
 
 ## 修改流程（Harness）
 
@@ -35,6 +35,7 @@ pnpm verify       # 改完必跑：typecheck、test、build，CI 也跑這個
 |---|---|
 | `apps/web` | Vue 3 + Bootstrap 5，語音辨識用瀏覽器 Web Speech API |
 | `apps/server` | Express + WebSocket；Controller 只分派訊息，邏輯在 `services/` |
+| `apps/server/native/transcribe.swift` | 匯入用的本機語音辨識，第一次使用時用 `swiftc` 編譯到 `dist/native/` |
 | `apps/server/src/services/providers/` | 各家 LLM，都實作 `SummaryProvider` |
 | `apps/server/src/prompts/summary.ts` | system prompt 與每次變動的指令 |
 | `packages/shared` | 共用的 `SummarySchema`（zod）與 WebSocket 訊息型別 |
@@ -54,6 +55,13 @@ pnpm verify       # 改完必跑：typecheck、test、build，CI 也跑這個
 - 摘要沿用上一版的 id；決議被推翻時改成 `superseded`，不刪除。
 - `inputTokens` 一律指未命中快取的部分，`cacheReadTokens` 指命中的部分。
 - API key 只放根目錄 `.env`，只有 `apps/server` 讀取。
+
+## 匯入影片或錄音
+
+- `POST /api/recordings` 串流收檔，只接受本機連線與 localhost 網頁，上限 8GB，同時只處理一個。
+- 需要 macOS 26 以上、Xcode Command Line Tools、ffmpeg，以及系統已安裝的中文（台灣）語言檔。程式不可自行下載語言檔。
+- 匯入只產生逐字稿並存成已結束的會議，不呼叫模型。
+- ffmpeg 的 `-protocol_whitelist` 與 `-format_whitelist` 不可拿掉，否則播放清單可以讀到其他檔案或網址。
 
 ## 本地模型（Ollama）
 
@@ -100,7 +108,8 @@ OLLAMA_MODEL=gemma4:12b-it-q4_K_M
 ## 隱私
 
 - 用 `ollama` 時，逐字稿不會送到雲端模型；用其他廠商則會送出逐字稿文字。
-- 語音辨識是另一回事：Chrome 的 Web Speech API 預設會把**音訊送到 Google 伺服器**，與選哪個模型無關。
+- 匯入的影片與錄音在本機辨識，不會送到雲端；暫存檔處理完就刪除。
+- 即時收音的語音辨識是另一回事：Chrome 的 Web Speech API 預設會把**音訊送到 Google 伺服器**，與選哪個模型無關。
 - 勾選「同時收電腦聲音」時，電腦播放的聲音（含會議對方與影片）也會送到 Google。
 
 ## 已知問題

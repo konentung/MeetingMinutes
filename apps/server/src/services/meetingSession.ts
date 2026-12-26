@@ -10,7 +10,7 @@ import type {
   SummaryVersion,
   TranscriptSegment,
 } from "@meeting-minutes/shared";
-import { MeetingStore, type MeetingRecord } from "./meetingStore";
+import { createMeetingId, MeetingStore, type MeetingRecord } from "./meetingStore";
 import type { ParagraphText, SummaryProvider } from "./summaryProvider";
 
 /** 把 SDK 錯誤壓成一行給使用者看；完整內容已印在後端 log */
@@ -58,7 +58,7 @@ export class MeetingSession {
     record?: MeetingRecord,
   ) {
     const now = new Date().toISOString();
-    this.meetingId = record?.meetingId ?? `${now.slice(0, 10)}-${randomUUID().slice(0, 8)}`;
+    this.meetingId = record?.meetingId ?? createMeetingId(now);
     this.startedAt = record?.startedAt ?? now;
     this.endedAt = record?.endedAt ?? null;
     this.paragraphs = record?.paragraphs ?? [];

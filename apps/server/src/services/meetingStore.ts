@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Paragraph, SummaryVersion, TranscriptSegment } from "@meeting-minutes/shared";
@@ -10,6 +11,35 @@ export interface MeetingRecord {
   paragraphs: Paragraph[];
   segments: TranscriptSegment[];
   summaries: SummaryVersion[];
+}
+
+function isSegment(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const segment = value as Record<string, unknown>;
+  return (
+    typeof segment.id === "string" &&
+    typeof segment.paragraphId === "string" &&
+    typeof segment.text === "string" &&
+    Number.isFinite(segment.startSec) &&
+    Number.isFinite(segment.endSec)
+  );
+}
+
+/** 匯入的紀錄一定有逐字稿；缺欄位代表檔案已損壞，開啟後再寫回會蓋掉原檔 */
+export function isCompleteRecord(record: MeetingRecord | null, meetingId: string): boolean {
+  return (
+    record?.meetingId === meetingId &&
+    Array.isArray(record.paragraphs) &&
+    Array.isArray(record.summaries) &&
+    Array.isArray(record.segments) &&
+    record.segments.length > 0 &&
+    record.segments.every(isSegment)
+  );
+}
+
+/** 格式要符合 MeetingRegistry 接回時的檢查 */
+export function createMeetingId(isoTime: string): string {
+  return `${isoTime.slice(0, 10)}-${randomUUID().slice(0, 8)}`;
 }
 
 /**
@@ -38,6 +68,21 @@ export class MeetingStore {
     }
   }
 
+  /** 寫入一場完整的會議並回報結果；失敗時丟出錯誤 */
+  async save(record: MeetingRecord): Promise<void> {
+    await mkdir(this.dir, { recursive: true });
+    const target = path.join(this.dir, `${record.meetingId}.json`);
+    const tmp = `${target}.tmp`;
+    try {
+      // 先寫暫存檔再 rename，避免程式中途掛掉留下半截 JSON
+      await writeFile(tmp, JSON.stringify(record, null, 2), "utf8");
+      await rename(tmp, target);
+    } catch (error) {
+      await rm(tmp, { force: true }).catch(() => {});
+      throw error;
+    }
+  }
+
   /** 節流寫入：500ms 內多次呼叫只寫最後一次 */
   schedule(record: MeetingRecord): void {
     this.pendingRecord = record;
@@ -59,12 +104,7 @@ export class MeetingStore {
     if (!record) return;
     this.pendingRecord = null;
     try {
-      await mkdir(this.dir, { recursive: true });
-      const target = path.join(this.dir, `${record.meetingId}.json`);
-      const tmp = `${target}.tmp`;
-      // 先寫暫存檔再 rename，避免程式中途掛掉留下半截 JSON
-      await writeFile(tmp, JSON.stringify(record, null, 2), "utf8");
-      await rename(tmp, target);
+      await this.save(record);
     } catch (error) {
       console.error("[MeetingStore] 寫檔失敗", error);
     }

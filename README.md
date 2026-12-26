@@ -6,7 +6,8 @@
 ## 需求
 
 - Node.js 20+、pnpm 10+
-- Chrome（語音辨識用 Web Speech API，其他瀏覽器支援不完整）
+- Chrome（即時語音辨識用 Web Speech API，其他瀏覽器支援不完整）
+- 要匯入影片或錄音時另需：macOS 26 以上、Xcode Command Line Tools（`xcode-select --install`）、ffmpeg（`brew install ffmpeg`），以及中文（台灣）語音辨識語言檔（系統設定 > 鍵盤 > 聽寫）
 - 二選一，用 `LLM_PROVIDER` 切換：
   - 本機 [Ollama](https://ollama.com)，不需要 API key，見「使用本機模型」
   - 任一家的 API key：OpenAI（預設）、Anthropic、Google Gemini，或任何 OpenAI 相容端點
@@ -48,6 +49,12 @@ Homebrew 版 Ollama 請選 `q4_K_M` 的 tag，否則可能回 `501 structured ou
 4. 「設定」可調整提醒分鐘數與術語表（幫助修正同音錯字）。
 5. 「下載逐字稿」隨時可用，不需要整理過。
 
+## 匯入影片或錄音
+
+按工具列的「匯入影片／錄音」選檔（上限 8GB）。上傳與辨識完成後會開啟一場已結束的新會議，可以按「整理到目前為止」與下載逐字稿。時間軸是影片的秒數，會議時間是匯入當下。
+會議進行中、整理中、未連線、上一場最後一句還沒收完或還有未送達的句子時不能匯入；失敗或取消時畫面保留原本的會議。
+第一次匯入會先用 `swiftc` 編譯辨識程式，需要多等一下。
+
 ## 架構
 
 ```
@@ -73,6 +80,7 @@ handoff/         規劃與交接文件
 
 ## 隱私
 
-- 語音辨識：Chrome 的 Web Speech API 預設會把音訊送到 Google 伺服器，與選哪個模型無關。勾選「同時收電腦聲音」時，電腦播放的聲音（含會議對方與影片）也會送到 Google。
+- 匯入的影片與錄音：用 macOS 內建辨識在本機處理，不會送到雲端；暫存檔處理完就刪除。
+- 即時收音的語音辨識：Chrome 的 Web Speech API 預設會把音訊送到 Google 伺服器，與選哪個模型無關。勾選「同時收電腦聲音」時，電腦播放的聲音（含會議對方與影片）也會送到 Google。
 - 摘要：用雲端模型時，逐字稿文字會送到該廠商的 API；用 `ollama` 時只在本機處理。
 - API key 只存在 `apps/server` 讀取的 `.env`。

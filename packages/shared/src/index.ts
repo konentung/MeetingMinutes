@@ -81,7 +81,8 @@ export interface SummaryVersion {
 export type ClientMessage =
   | { type: "meeting.start" }
   /** active 為 false 表示會議已結束，接回來只為了補送逐字稿或再整理 */
-  | { type: "meeting.resume"; meetingId: string; active: boolean }
+  /** mustExist：找不到時回 meeting.resume_failed，不開新的一場 */
+  | { type: "meeting.resume"; meetingId: string; active: boolean; mustExist?: boolean }
   | { type: "transcript.segment"; id: string; text: string; startSec: number; endSec: number }
   | { type: "summary.request"; glossary: string }
   | { type: "meeting.end" };
@@ -98,6 +99,7 @@ export type ServerMessage =
       status: SummaryStatus;
       lastSummarizedAt: string | null;
     }
+  | { type: "meeting.resume_failed"; meetingId: string; message: string }
   | { type: "transcript.accepted"; segment: TranscriptSegment }
   | { type: "paragraph.opened"; paragraph: Paragraph }
   | { type: "paragraph.closed"; paragraphId: string; endSec: number }
