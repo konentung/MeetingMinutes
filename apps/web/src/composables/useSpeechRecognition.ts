@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { MeetingAudio } from "./useMeetingAudio";
 
 export interface FinalSegment {
@@ -11,15 +11,16 @@ type FinalHandler = (segment: FinalSegment) => void;
 
 /** 停止後等不到 onend 時，最久多久一定釋放音軌 */
 const RELEASE_TIMEOUT_MS = 3000;
-/** 停止後最久等多久最後一句定稿 */
-const SETTLE_TIMEOUT_MS = 3000;
+/** 停止後超過這個時間還沒 onend，讓使用者決定要不要放棄最後一句 */
+const STUCK_TIMEOUT_MS = 10_000;
 
 /**
  * 包裝瀏覽器 Web Speech API，實作 TranscriptSource 的角色。
  * - 只把 isFinal 的結果交給 onFinal；interim 只用於畫面顯示。
  * - Chrome 靜音一段時間會自動 onend，這裡在 listening 期間會自動重啟。
  * - 有傳入 MeetingAudio 時辨識它的音軌，停止後負責釋放。
- * - settle() 等停止中的辨識器交出最後一句，換會議前要先等它。
+ * - finishing 期間（已停止收音、還沒 onend）不可啟動下一場，避免最後一句遺失或混入。
+ * - 一直等不到 onend 時只由使用者呼叫 abandonFinal() 放棄，不自動丟棄。
  * - flush() 用 stop/start 強制吐出最後一句 final，給「整理到目前為止」按鈕用。
  */
 export function useSpeechRecognition(onFinal: FinalHandler) {
@@ -35,9 +36,20 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   let audio: MeetingAudio | null = null;
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
   /** 辨識器已啟動、還沒 onend */
-  let running = false;
-  let settling: Promise<void> | null = null;
-  let settleResolve: (() => void) | null = null;
+  const running = ref(false);
+  /** 已停止收音，還在等最後一句定稿 */
+  const finishing = computed(() => running.value && !listening.value);
+  const finishStuck = ref(false);
+  let stuckTimer: ReturnType<typeof setTimeout> | undefined;
+
+  watch(finishing, (value) => {
+    clearTimeout(stuckTimer);
+    finishStuck.value = false;
+    if (!value) return;
+    stuckTimer = setTimeout(() => {
+      finishStuck.value = true;
+    }, STUCK_TIMEOUT_MS);
+  });
 
   const nowSec = (): number => (Date.now() - meetingStartMs) / 1000;
 
@@ -45,22 +57,7 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   function startRecognition(instance: SpeechRecognition): void {
     if (audio) instance.start(audio.track);
     else instance.start();
-    running = true;
-  }
-
-  /** 辨識器不會再給定稿時，把畫面上的未定稿文字當作最後一句 */
-  function commitInterim(): void {
-    const text = interim.value.trim();
-    const endSec = nowSec();
-    const startSec = interimStartMs === null ? endSec : (interimStartMs - meetingStartMs) / 1000;
-    interim.value = "";
-    interimStartMs = null;
-    if (text) onFinal({ text, startSec, endSec });
-  }
-
-  function markStopped(): void {
-    running = false;
-    settleResolve?.();
+    running.value = true;
   }
 
   function releaseAudio(): void {
@@ -69,9 +66,9 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
     audio = null;
   }
 
-  /** 丟掉舊辨識器，避免它晚到的結果或 onend 影響下一場；未定稿文字先留下 */
-  function discard(): void {
-    commitInterim();
+  /** 使用者決定不等最後一句：丟掉辨識器與未定稿文字，晚到的結果不再收 */
+  function abandonFinal(): void {
+    if (!finishing.value) return;
     if (recognition) {
       recognition.onresult = null;
       recognition.onerror = null;
@@ -79,25 +76,12 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
       recognition.abort();
       recognition = null;
     }
+    interim.value = "";
+    interimStartMs = null;
+    running.value = false;
     flushResolve?.();
     flushResolve = null;
     releaseAudio();
-    markStopped();
-  }
-
-  /** 停止收音後等辨識真正結束；逾時就保留未定稿文字並丟掉辨識器 */
-  function settle(): Promise<void> {
-    if (!running || listening.value) return Promise.resolve();
-    settling ??= new Promise((resolve) => {
-      const timer = setTimeout(discard, SETTLE_TIMEOUT_MS);
-      settleResolve = () => {
-        clearTimeout(timer);
-        settleResolve = null;
-        settling = null;
-        resolve();
-      };
-    });
-    return settling;
   }
 
   function create(): SpeechRecognition | null {
@@ -137,11 +121,8 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
     };
 
     instance.onend = () => {
-      // 停止後仍沒定稿的文字要保留；收音中的自動重啟照舊
-      if (!listening.value) commitInterim();
       interim.value = "";
       interimStartMs = null;
-      running = false;
       const resolve = flushResolve;
       flushResolve = null;
       if (listening.value) {
@@ -155,8 +136,8 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
       }
       // 走到這裡時最後一句 final 已經交出，可以釋放音軌
       if (!listening.value) {
+        running.value = false;
         releaseAudio();
-        markStopped();
       }
       resolve?.();
     };
@@ -164,7 +145,11 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
   }
 
   function start(startedAtMs: number, meetingAudio: MeetingAudio | null = null): void {
-    if (running) discard();
+    if (running.value) {
+      meetingAudio?.release();
+      errorMessage.value = "上一場的語音辨識還沒結束，這次沒有開始收音。";
+      return;
+    }
     releaseAudio();
     if (!supported) {
       meetingAudio?.release();
@@ -218,14 +203,12 @@ export function useSpeechRecognition(onFinal: FinalHandler) {
     });
   }
 
-  /** 辨識器是否還沒 onend */
-  const isRunning = (): boolean => running;
-
   onBeforeUnmount(() => {
+    clearTimeout(stuckTimer);
     listening.value = false;
     recognition?.abort();
     releaseAudio();
   });
 
-  return { supported, listening, interim, errorMessage, start, stop, flush, settle, running: isRunning };
+  return { supported, listening, finishing, finishStuck, interim, errorMessage, start, stop, flush, abandonFinal };
 }

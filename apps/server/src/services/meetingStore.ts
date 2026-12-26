@@ -13,6 +13,30 @@ export interface MeetingRecord {
   summaries: SummaryVersion[];
 }
 
+function isSegment(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const segment = value as Record<string, unknown>;
+  return (
+    typeof segment.id === "string" &&
+    typeof segment.paragraphId === "string" &&
+    typeof segment.text === "string" &&
+    Number.isFinite(segment.startSec) &&
+    Number.isFinite(segment.endSec)
+  );
+}
+
+/** 匯入的紀錄一定有逐字稿；缺欄位代表檔案已損壞，開啟後再寫回會蓋掉原檔 */
+export function isCompleteRecord(record: MeetingRecord | null, meetingId: string): boolean {
+  return (
+    record?.meetingId === meetingId &&
+    Array.isArray(record.paragraphs) &&
+    Array.isArray(record.summaries) &&
+    Array.isArray(record.segments) &&
+    record.segments.length > 0 &&
+    record.segments.every(isSegment)
+  );
+}
+
 /** 格式要符合 MeetingRegistry 接回時的檢查 */
 export function createMeetingId(isoTime: string): string {
   return `${isoTime.slice(0, 10)}-${randomUUID().slice(0, 8)}`;

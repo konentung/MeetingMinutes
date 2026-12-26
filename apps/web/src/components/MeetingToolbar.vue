@@ -17,6 +17,8 @@ const props = defineProps<{
   overdue: boolean;
   hasTranscript: boolean;
   canImport: boolean;
+  canStart: boolean;
+  blockedReason: string | null;
   importing: boolean;
   importPhase: ImportPhase;
   importOpenFailed: boolean;
@@ -106,6 +108,8 @@ function summarizeLabel(): string {
       </button>
       <button type="button" class="btn btn-quiet" :disabled="!hasTranscript" @click="emit('download')">下載逐字稿</button>
 
+      <span v-if="blockedReason" class="small text-secondary" role="status">{{ blockedReason }}</span>
+
       <input ref="fileInput" type="file" class="d-none" accept="video/*,audio/*,.mkv,.webm" @change="onFileSelected" />
       <template v-if="importing">
         <span class="d-inline-flex align-items-center gap-2 small text-secondary" role="status">
@@ -133,7 +137,7 @@ function summarizeLabel(): string {
         v-if="!active"
         type="button"
         class="btn btn-outline-primary"
-        :disabled="!connected || starting || importing"
+        :disabled="!connected || starting || importing || !canStart"
         @click="emit('start', shareComputerAudio)"
       >
         開始會議

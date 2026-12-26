@@ -1,5 +1,5 @@
 import { MeetingSession, type SendMessage } from "./meetingSession";
-import { MeetingStore, type MeetingRecord } from "./meetingStore";
+import { isCompleteRecord, MeetingStore, type MeetingRecord } from "./meetingStore";
 import type { SummaryProvider } from "./summaryProvider";
 
 /** meetingId 會拿來組檔案路徑，格式不符就不讀檔 */
@@ -24,7 +24,7 @@ export class MeetingRegistry {
 
   /**
    * 依序找記憶體、存檔；都找不到就開新的一場，由前端把手上的逐字稿補送過來。
-   * mustExist 時找不到就回傳 null，不開新的。
+   * mustExist 時找不到或紀錄不完整就回傳 null，不開新的。
    * 目標載入後、接上連線前呼叫 beforeAttach；回傳 false 表示這次接回已經過時，放棄。
    */
   async resume(
@@ -38,7 +38,7 @@ export class MeetingRegistry {
     const record = this.sessions.has(meetingId) ? null : await this.loadRecord(store, meetingId);
     // 讀檔期間可能已有另一條連線接回同一場，所以讀完再查一次記憶體
     const existing = this.sessions.get(meetingId);
-    if (mustExist && !existing && record?.meetingId !== meetingId) return null;
+    if (mustExist && !existing && !isCompleteRecord(record, meetingId)) return null;
     const target = existing ?? this.create(store, record ?? undefined);
     if (!beforeAttach(target)) return null;
     this.sessions.set(target.meetingId, target);

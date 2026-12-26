@@ -47,6 +47,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         :overdue="reminder.overdue.value"
         :has-transcript="meeting.segments.value.length > 0"
         :can-import="meeting.canImport.value"
+        :can-start="meeting.canStart.value"
+        :blocked-reason="meeting.blockedReason.value"
         :importing="meeting.importing.value"
         :import-phase="meeting.importPhase.value"
         :import-open-failed="meeting.importOpenFailed.value"
@@ -67,6 +69,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
       <div v-if="!meeting.speechSupported" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">此瀏覽器不支援語音辨識，即時收音請改用 Chrome；匯入影片／錄音仍可使用。</div>
       <div v-if="meeting.importError.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.importError.value }}</div>
       <div v-if="meeting.speechError.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.speechError.value }}</div>
+      <div v-if="meeting.finishStuck.value" class="alert alert-warning d-flex flex-wrap align-items-center gap-2 rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">
+        <span>一直等不到最後一句的辨識結果。按「不等最後一句」後，還沒定稿的那一句不會保留，也不會存進逐字稿或送去整理。</span>
+        <button type="button" class="btn btn-quiet ms-auto" @click="meeting.abandonFinal">不等最後一句</button>
+      </div>
       <div v-if="meeting.audioWarning.value" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.audioWarning.value }}</div>
       <div v-if="meeting.connectionNotice.value" class="alert alert-warning rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.connectionNotice.value }}</div>
       <div v-if="meeting.errorMessage.value" class="alert alert-danger rounded-3 mx-3 mx-lg-4 mt-3 mb-0 py-2">{{ meeting.errorMessage.value }}</div>

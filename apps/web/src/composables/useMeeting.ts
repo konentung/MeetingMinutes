@@ -35,7 +35,7 @@ export function useMeeting() {
 
   const pending = ref<PendingSegment[]>([]);
   const endPending = ref(false);
-  let link: LinkState = "idle";
+  const link = ref<LinkState>("idle");
   /** 正在等使用者選擇分享內容與麥克風權限 */
   const starting = ref(false);
   /** 正在等最後一句定稿，還沒送出整理 */
@@ -58,7 +58,7 @@ export function useMeeting() {
   const speech = useSpeechRecognition((final) => {
     const segment: PendingSegment = { id: crypto.randomUUID(), ...final };
     pending.value.push(segment);
-    if (link === "synced") sendSegment(segment);
+    if (link.value === "synced") sendSegment(segment);
   });
   const meetingAudio = useMeetingAudio();
   const recording = useRecordingImport((id) => {
@@ -99,11 +99,28 @@ export function useMeeting() {
     return currentHasText || failedBefore;
   });
 
+  /** 開始新會議與匯入的共同前提：上一場的逐字稿都已定稿、送達並確認 */
+  const switchBlocker = computed<string | null>(() => {
+    if (speech.finishing.value) return "正在收上一場的最後一句…";
+    if (pending.value.length > 0) return `還有 ${pending.value.length} 句尚未送達伺服器…`;
+    if (endPending.value) return "正在結束上一場會議…";
+    if (link.value === "syncing") return "上一場會議還在同步…";
+    return null;
+  });
+
+  const summaryBusy = computed(() => summaryStatus.value !== "idle" || summarizing.value);
+
   const canImport = computed(
     () =>
-      !importing.value && !active.value && !starting.value && !endPending.value &&
-      socket.connected.value && summaryStatus.value === "idle" && !summarizing.value && pending.value.length === 0,
+      !importing.value && !active.value && !starting.value && socket.connected.value &&
+      switchBlocker.value === null && !summaryBusy.value,
   );
+
+  /** 工具列上顯示的停用原因 */
+  const blockedReason = computed(() => {
+    if (active.value || importing.value) return null;
+    return switchBlocker.value ?? (summaryBusy.value ? "整理完成後才能匯入" : null);
+  });
 
   /** 清掉畫面上這場會議的內容，避免帶到下一場 */
   function resetMeeting(): void {
@@ -125,18 +142,14 @@ export function useMeeting() {
   }
 
   /**
-   * 目前會議的最後一句定稿、送達並確認，且沒有整理中，才要求開啟匯入的會議。
+   * 目前會議的逐字稿都送達並確認，且沒有整理中，才要求開啟匯入的會議。
    * 原畫面等收到該會議的快照才清掉；斷線時等重連後再試。
    */
   function openImported(): void {
     const id = importedId.value;
     if (!id || openingId || importOpenFailed.value) return;
-    if (speech.listening.value || link === "syncing" || pending.value.length > 0 || endPending.value) return;
-    if (summaryStatus.value !== "idle" || summarizing.value) return;
-    if (speech.running()) {
-      void speech.settle().then(openImported);
-      return;
-    }
+    // 匯入的前提保證期間沒有辨識器在跑；pending 仍要查，斷線重連時可能還在補送
+    if (link.value === "syncing" || pending.value.length > 0 || endPending.value || summaryBusy.value) return;
     if (socket.send({ type: "meeting.resume", meetingId: id, active: false, mustExist: true })) openingId = id;
   }
 
@@ -159,14 +172,13 @@ export function useMeeting() {
     openingId = null;
     // 伺服器可能已切過去，重新接回原會議
     if (meetingId.value && socket.send({ type: "meeting.resume", meetingId: meetingId.value, active: false })) {
-      link = "syncing";
+      link.value = "syncing";
     }
   }
 
   function importRecording(file: File): void {
     if (!canImport.value) return;
     errorMessage.value = null;
-    // 剛結束會議時最後一句可能還沒定稿，上傳期間讓它照常送到原本的會議
     recording.start(file);
   }
 
@@ -176,14 +188,14 @@ export function useMeeting() {
 
   /** 每次連上時接回畫面上的會議；已結束的也要接回，才能補送逐字稿與再整理 */
   function handleOpen(): void {
-    link = "idle";
+    link.value = "idle";
     // 舊連線上的開啟請求不會有回覆了，接回原會議後再送
     openingId = null;
     if (!meetingId.value && !active.value && !endPending.value) {
       openImported();
       return;
     }
-    link = "syncing";
+    link.value = "syncing";
     socket.send(
       meetingId.value
         ? { type: "meeting.resume", meetingId: meetingId.value, active: active.value }
@@ -202,7 +214,7 @@ export function useMeeting() {
 
   function handleMessage(message: ServerMessage): void {
     // 等快照期間收到的是上一場會議的訊息
-    if (link === "syncing" && !["meeting.state", "meeting.resume_failed", "error"].includes(message.type)) return;
+    if (link.value === "syncing" && !["meeting.state", "meeting.resume_failed", "error"].includes(message.type)) return;
     switch (message.type) {
       case "meeting.state":
         if (message.meetingId === abandonedId) return;
@@ -213,7 +225,7 @@ export function useMeeting() {
           importedId.value = null;
         }
         awaitingSummary.value = false;
-        link = "synced";
+        link.value = "synced";
         if (meetingId.value && meetingId.value !== message.meetingId) {
           statusMessage.value = "伺服器找不到原本的會議紀錄，已把逐字稿存成新的一場，請再按一次整理。";
         }
@@ -293,32 +305,24 @@ export function useMeeting() {
 
   /** 要收電腦聲音時，先取得音訊成功才開始會議；失敗時保留原本的內容 */
   async function startMeeting(shareComputerAudio = false): Promise<void> {
-    if (starting.value || importing.value) return;
-    if (link === "syncing") {
-      errorMessage.value = "上一場會議還在同步，請稍後再試";
-      return;
-    }
+    if (starting.value || importing.value || switchBlocker.value) return;
     let audio: MeetingAudio | null = null;
-    starting.value = true;
-    try {
-      if (shareComputerAudio) {
-        errorMessage.value = null;
-        try {
-          audio = await meetingAudio.acquire();
-        } catch (error) {
-          errorMessage.value = error instanceof AudioCaptureError ? error.message : `無法取得音訊：${String(error)}`;
-          return;
-        }
+    if (shareComputerAudio) {
+      starting.value = true;
+      errorMessage.value = null;
+      try {
+        audio = await meetingAudio.acquire();
+      } catch (error) {
+        errorMessage.value = error instanceof AudioCaptureError ? error.message : `無法取得音訊：${String(error)}`;
+        return;
+      } finally {
+        starting.value = false;
       }
-      // 上一場的最後一句要先送到原會議
-      await speech.settle();
-    } finally {
-      starting.value = false;
     }
-    // 等待期間連線狀態可能改變
-    if ((link as LinkState) === "syncing") {
+    // 等待音訊期間可能斷線重連或出現未送達的句子，此時保留原會議
+    if (switchBlocker.value) {
       audio?.release();
-      errorMessage.value = "上一場會議還在同步，請稍後再試";
+      errorMessage.value = `未開始新會議，請稍後再試：${switchBlocker.value}`;
       return;
     }
     if (!socket.send({ type: "meeting.start" })) {
@@ -326,7 +330,7 @@ export function useMeeting() {
       errorMessage.value = "尚未連上伺服器，請確認後端已啟動";
       return;
     }
-    link = "syncing";
+    link.value = "syncing";
     recording.errorMessage.value = null;
     resetMeeting();
     const now = Date.now();
@@ -339,7 +343,7 @@ export function useMeeting() {
     speech.stop();
     active.value = false;
     // 斷線中就先記著，重連補送完逐字稿後再結束
-    endPending.value = link !== "synced" || !socket.send({ type: "meeting.end" });
+    endPending.value = link.value !== "synced" || !socket.send({ type: "meeting.end" });
   }
 
   /** 唯一會呼叫模型的入口，會議結束後也能用：先逼出最後一句 final，再送 summary.request */
@@ -354,7 +358,7 @@ export function useMeeting() {
       summarizing.value = false;
     }
     // 斷線時不代為排隊，重連後由使用者自己再按
-    if (link !== "synced" || !socket.send({ type: "summary.request", glossary })) {
+    if (link.value !== "synced" || !socket.send({ type: "summary.request", glossary })) {
       errorMessage.value = "與伺服器斷線，無法整理，連上後請再按一次";
       return;
     }
@@ -381,6 +385,8 @@ export function useMeeting() {
     speechSupported: speech.supported, speechError: speech.errorMessage,
     starting, audioSourceLabel, audioInterrupted, computerAudioSupported: meetingAudio.supported, audioWarning: meetingAudio.warning,
     startMeeting, endMeeting, summarize, downloadTranscript,
+    blockedReason, canStart: computed(() => switchBlocker.value === null),
+    finishStuck: speech.finishStuck, abandonFinal: speech.abandonFinal,
     importing, canImport, importRecording, cancelImport, retryImport, importOpenFailed,
     importPhase: recording.phase, importProgress: recording.progress, importError: recording.errorMessage,
   };

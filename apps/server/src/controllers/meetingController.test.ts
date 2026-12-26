@@ -149,6 +149,37 @@ test("mustExist 讀不到匯入的會議時回報失敗，不建立會議也不�
   assert.ok(!(await readdir(dataDir)).includes("2026-01-01-0000000a.json"));
 });
 
+test("mustExist 紀錄不完整時回報失敗，原檔內容不變", async (t) => {
+  const { connect, dataDir } = await setup(t);
+  const socket = connect();
+  const meetingId = "2026-01-01-0000000d";
+  const file = path.join(dataDir, `${meetingId}.json`);
+  const segment = { id: "a", paragraphId: "p", text: "句子", startSec: 0, endSec: 1 };
+  const complete = { meetingId, paragraphs: [], segments: [segment], summaries: [] };
+  const incomplete = [
+    { meetingId },
+    { ...complete, segments: undefined },
+    { ...complete, segments: [] },
+    { ...complete, segments: [{ ...segment, startSec: "0" }] },
+    { ...complete, segments: [null] },
+    { ...complete, paragraphs: undefined },
+    { ...complete, summaries: {} },
+  ];
+
+  for (const record of incomplete) {
+    const content = JSON.stringify(record);
+    await writeFile(file, content);
+    const before = socket.received.length;
+    socket.push({ type: "meeting.resume", meetingId, active: false, mustExist: true });
+    await waitFor(() => socket.received.length > before);
+    assert.equal(socket.received.at(-1)!.type, "meeting.resume_failed", content);
+    socket.push({ type: "meeting.end" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(await readFile(file, "utf8"), content);
+  }
+  assert.equal(socket.states().length, 0);
+});
+
 test("一般重連找不到會議時仍開新的一場", async (t) => {
   const { connect } = await setup(t);
   const socket = connect();
