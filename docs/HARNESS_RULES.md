@@ -63,7 +63,7 @@ TODO → IN_PROGRESS → VERIFYING → REVIEWING → PR_OPEN → READY_FOR_HUMAN
 
 每一輪都由 Codex CLI 用 GPT 模型審查，不用 `/code-review`，也不派 Claude 審查。第二輪起要附上前一輪的問題，確認已修好，且修正沒有帶來新問題。
 
-- 審查指示在 `.claude/skills/run-task/review-prompt.md`，執行指令在 `SKILL.md` 第 3 節。沒有列在 `tasks.json` 的臨時修改也用同一套，任務 JSON 改成寫明修改目的與範圍。
+- 審查指示在 `.claude/skills/run-task/review-prompt.md`，執行指令在 `SKILL.md` 第 3 節。沒有列在 `tasks.json` 的臨時修改也用同一套指令與輪數上限：`-C` 指向該分支的 worktree，檔名的 `<id>` 用分支名並把 `/` 換成 `-`，任務 JSON 改成寫明目的、範圍與驗收條件。`state.mjs` 不接受臨時修改，所以不換狀態；輪數由總管記錄並寫進 PR，無法審查時直接停下來找使用者。
 - 模型用 `~/.codex/config.toml` 的預設值，不寫死在流程裡；推理強度固定 `medium`。
 - Codex 要先用 `codex login` 登入。無法執行時停下來找使用者，不可跳過審查。
 - 程式碼與任務內容會送到 OpenAI。不可把 `.env` 或 `data/` 的內容放進審查輸入；唯讀 sandbox 只擋寫入，不擋讀取，所以審查指示也禁止 Codex 讀這些檔案。

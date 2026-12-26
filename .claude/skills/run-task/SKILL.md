@@ -32,6 +32,7 @@ disable-model-invocation: true
 3. 在主要工作目錄用背景執行跑 Codex，等它結束：
 
    ```bash
+   set -o pipefail
    rm -f .harness/review/<id>-<輪數>.md
    cat .claude/skills/run-task/review-prompt.md .harness/review/<id>-<輪數>-input.md \
      | codex exec -s read-only --ephemeral -c model_reasoning_effort='"medium"' \
@@ -39,7 +40,7 @@ disable-model-invocation: true
      > .harness/review/<id>-<輪數>.log 2>&1
    ```
 
-   指令失敗或沒有產生結果時再跑一次；仍失敗就執行 `state to <id> NEEDS_HUMAN --reason "Codex 無法審查：..."`。不可改由 Claude 審查，也不可當成通過。
+   結果必須有「P0/P1 數量」並逐項列出驗收條件才算完整。指令失敗、沒有結果或結果不完整時再跑一次；仍失敗就執行 `state to <id> NEEDS_HUMAN --reason "Codex 無法審查：..."`。不可改由 Claude 審查，也不可當成通過。
 4. 讀 `.harness/review/<id>-<輪數>.md`，依規則核對分級，去掉沒有依據的項目。
 5. 還有 P0/P1 時：
    - 執行 `state to <id> REVIEW_FIXING`，交給 `fixer`，再回到第 2 節第 2 步。
