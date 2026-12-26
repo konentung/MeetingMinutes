@@ -6,7 +6,7 @@
     "dev": "pnpm -r --parallel dev",
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm -r build",
-    "test": "node --test \"scripts/**/*.test.mjs\"",
+    "test": "node --test \"scripts/**/*.test.mjs\" && pnpm -r test",
     "verify": "pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
