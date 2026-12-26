@@ -27,6 +27,7 @@ pnpm verify       # 改完必跑：typecheck、test、build，CI 也跑這個
 - 開 PR 前先跑 `pnpm verify` 與 code review，P0/P1 全部修完才開。
 - 在本專案的任務分支可以自動 commit、push、開 PR，審查出的 P0/P1 可以直接修，不必逐次詢問；這幾點優先於全域規範。
 - 合併只由使用者做。
+- 任務與臨時修改都要同步到 WorkPanel 的「臨時語音會議記錄自動化流程」專案，PR 開好就移到「審核中」，規則見 `docs/HARNESS_RULES.md` 第 10 節。
 
 ## 架構
 
