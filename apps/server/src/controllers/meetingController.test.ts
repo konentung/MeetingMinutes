@@ -155,7 +155,17 @@ test("mustExist 紀錄不完整時回報失敗，原檔內容不變", async (t) 
   const meetingId = "2026-01-01-0000000d";
   const file = path.join(dataDir, `${meetingId}.json`);
   const segment = { id: "a", paragraphId: "p", text: "句子", startSec: 0, endSec: 1 };
-  const complete = { meetingId, paragraphs: [], segments: [segment], summaries: [] };
+  const paragraph = { id: "p", index: 0, startSec: 0, endSec: null, summarized: false };
+  const complete = { meetingId, paragraphs: [paragraph], segments: [segment], summaries: [] };
+  const badParagraphs = [
+    null,
+    { ...paragraph, id: 1 },
+    { ...paragraph, index: "0" },
+    { ...paragraph, startSec: "0" },
+    { ...paragraph, endSec: "1" },
+    { ...paragraph, endSec: undefined },
+    { ...paragraph, summarized: "false" },
+  ];
   const incomplete = [
     { meetingId },
     { ...complete, segments: undefined },
@@ -164,6 +174,10 @@ test("mustExist 紀錄不完整時回報失敗，原檔內容不變", async (t) 
     { ...complete, segments: [null] },
     { ...complete, paragraphs: undefined },
     { ...complete, summaries: {} },
+    { ...complete, paragraphs: [] },
+    ...badParagraphs.map((bad) => ({ ...complete, paragraphs: [bad] })),
+    { ...complete, segments: [{ ...segment, paragraphId: "missing" }] },
+    { ...complete, segments: [segment, { ...segment, id: "b", paragraphId: "missing" }] },
   ];
 
   for (const record of incomplete) {
@@ -178,6 +192,12 @@ test("mustExist 紀錄不完整時回報失敗，原檔內容不變", async (t) 
     assert.equal(await readFile(file, "utf8"), content);
   }
   assert.equal(socket.states().length, 0);
+
+  // 同一份樣本在沒有損壞時要能開啟，確認上面的失敗來自損壞的欄位
+  await writeFile(file, JSON.stringify(complete));
+  socket.push({ type: "meeting.resume", meetingId, active: false, mustExist: true });
+  await waitFor(() => socket.states().length === 1);
+  assert.deepEqual(socket.states()[0]!.segments, [segment]);
 });
 
 test("一般重連找不到會議時仍開新的一場", async (t) => {

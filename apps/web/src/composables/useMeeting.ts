@@ -166,7 +166,7 @@ export function useMeeting() {
     importedId.value = null;
     importOpenFailed.value = false;
     errorMessage.value = null;
-    statusMessage.value = `已放棄開啟。匯入的逐字稿已存檔在 data/meetings/${id}.json。`;
+    statusMessage.value = `已放棄開啟。匯入紀錄的預期位置是 data/meetings/${id}.json。`;
     if (!openingId) return;
     abandonedId = openingId;
     openingId = null;
@@ -246,7 +246,7 @@ export function useMeeting() {
         if (message.meetingId !== openingId) break;
         openingId = null;
         importOpenFailed.value = true;
-        errorMessage.value = `${message.message}。逐字稿仍在 data/meetings/${message.meetingId}.json，可重試或放棄。`;
+        errorMessage.value = `${message.message}。紀錄的預期位置是 data/meetings/${message.meetingId}.json，可重試或放棄。`;
         break;
       case "transcript.accepted":
         pending.value = pending.value.filter((s) => s.id !== message.segment.id);

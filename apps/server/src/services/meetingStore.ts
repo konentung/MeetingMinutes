@@ -25,16 +25,34 @@ function isSegment(value: unknown): boolean {
   );
 }
 
-/** 匯入的紀錄一定有逐字稿；缺欄位代表檔案已損壞，開啟後再寫回會蓋掉原檔 */
-export function isCompleteRecord(record: MeetingRecord | null, meetingId: string): boolean {
+function isParagraph(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const paragraph = value as Record<string, unknown>;
   return (
-    record?.meetingId === meetingId &&
-    Array.isArray(record.paragraphs) &&
-    Array.isArray(record.summaries) &&
-    Array.isArray(record.segments) &&
-    record.segments.length > 0 &&
-    record.segments.every(isSegment)
+    typeof paragraph.id === "string" &&
+    Number.isFinite(paragraph.index) &&
+    Number.isFinite(paragraph.startSec) &&
+    (paragraph.endSec === null || Number.isFinite(paragraph.endSec)) &&
+    typeof paragraph.summarized === "boolean"
   );
+}
+
+/** 匯入的紀錄一定有段落與逐字稿，且每句都屬於某個段落；缺欄位或對不到代表檔案已損壞，開啟後再寫回會蓋掉原檔 */
+export function isCompleteRecord(record: MeetingRecord | null, meetingId: string): boolean {
+  if (
+    record?.meetingId !== meetingId ||
+    !Array.isArray(record.paragraphs) ||
+    record.paragraphs.length === 0 ||
+    !record.paragraphs.every(isParagraph) ||
+    !Array.isArray(record.summaries) ||
+    !Array.isArray(record.segments) ||
+    record.segments.length === 0 ||
+    !record.segments.every(isSegment)
+  ) {
+    return false;
+  }
+  const paragraphIds = new Set(record.paragraphs.map((p) => p.id));
+  return record.segments.every((s) => paragraphIds.has(s.paragraphId));
 }
 
 /** 格式要符合 MeetingRegistry 接回時的檢查 */
